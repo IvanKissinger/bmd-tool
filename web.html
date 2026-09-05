@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BMD小工具（网页版）</title>
+<style>
+  :root{
+    --bg:#f3f5f9; --card:#fff; --primary:#2f6bff; --primary-d:#1d4ed8;
+    --text:#1f2933; --muted:#6b7280; --border:#e5e7eb; --ok:#16a34a; --warn:#d97706; --err:#dc2626;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text)}
+  header{background:linear-gradient(90deg,#2f6bff,#5b8cff);color:#fff;padding:14px 22px;font-size:18px;font-weight:600;display:flex;align-items:baseline;gap:10px}
+  header small{font-weight:400;opacity:.85;font-size:12px}
+  .wrap{max-width:880px;margin:0 auto;padding:16px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px 18px;margin-bottom:14px}
+  /* 配置区 */
+  .cfg{display:grid;grid-template-columns:1fr 1fr auto auto;gap:10px;align-items:end}
+  .cfg label{font-size:12px;color:var(--muted);display:block;margin-bottom:4px}
+  .cfg input{width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px}
+  .cfg button{padding:9px 18px;border:0;border-radius:8px;background:var(--primary);color:#fff;font-size:13px;cursor:pointer;white-space:nowrap}
+  .cfg button.ghost{background:#eef2ff;color:var(--primary)}
+  .status{font-size:12px;margin-top:10px}
+  .banner{display:flex;align-items:center;gap:8px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;
+    border-radius:10px;padding:11px 14px;margin-bottom:14px;font-size:13px;line-height:1.5}
+  .banner b{color:#1e3a8a}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:middle}
+  @media (max-width:640px){ .cfg{grid-template-columns:1fr} }
+  /* 标签页 */
+  .tabs{display:flex;gap:8px;margin-bottom:14px}
+  .tab{flex:1;text-align:center;padding:10px 0;border:1px solid var(--border);background:#fff;border-radius:10px;cursor:pointer;font-size:14px;color:var(--muted)}
+  .tab.active{background:var(--primary);color:#fff;border-color:var(--primary);font-weight:600}
+  .panel{display:none}
+  .panel.active{display:block}
+  /* 表单 */
+  label.f{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
+  label.f:first-child{margin-top:0}
+  input[type=text],input[type=number],textarea,select{width:100%;padding:9px 10px;border:1px solid var(--border);border-radius:8px;font-size:14px;font-family:inherit;background:#fff}
+  textarea{min-height:76px;resize:vertical}
+  input[type=file]{width:100%;font-size:13px;color:var(--muted)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media (max-width:640px){ .grid2{grid-template-columns:1fr} }
+  button.go{margin-top:16px;width:100%;background:var(--primary);color:#fff;border:0;padding:12px 18px;border-radius:10px;font-size:15px;cursor:pointer}
+  button.go:hover{background:var(--primary-d)}
+  button.go:disabled{opacity:.6;cursor:not-allowed}
+  /* 多图预览 */
+  .prev{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .prev:empty{display:none}
+  .thumb{position:relative;width:84px;height:84px;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+  .thumb img{width:100%;height:100%;object-fit:cover;display:block}
+  .thumb .rm{position:absolute;top:0;right:0;width:20px;height:20px;line-height:18px;text-align:center;background:rgba(0,0,0,.55);color:#fff;border-radius:0 0 0 8px;cursor:pointer;font-size:13px}
+  .count{font-size:12px;color:var(--muted);margin-top:6px}
+  /* 结果 */
+  .out{margin-top:14px;padding:14px;background:#f8fafc;border:1px dashed var(--border);border-radius:10px;min-height:44px;font-size:14px;white-space:pre-wrap;word-break:break-all}
+  .out.err{color:var(--err);border-color:#fca5a5;background:#fef2f2}
+  img.result{max-width:100%;border-radius:8px;border:1px solid var(--border)}
+  .img-count{font-size:13px;font-weight:600;color:var(--primary);margin:4px 0 10px}
+  .img-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+  .imgwrap{text-align:center}
+  .imgwrap .dl{display:inline-block;margin-top:6px;font-size:12px;color:var(--primary);text-decoration:none}
+  audio{margin-top:10px;width:100%}
+  .hint{font-size:12px;color:var(--muted);margin-top:6px}
+  /* 尺寸选择器 */
+  .sizerow{display:grid;grid-template-columns:40px 1fr;gap:6px 8px;margin-top:8px;align-items:start}
+  .sizerow .glabel{font-size:12px;color:var(--muted);padding-top:10px}
+  .sizerow .cards{display:flex;flex-wrap:wrap;gap:6px}
+  .scard{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:84px;padding:8px 6px;border:1px solid var(--border);border-radius:10px;background:#fff;cursor:pointer;user-select:none}
+  .scard:hover{border-color:#93b4ff}
+  .scard.sel{border-color:var(--primary);background:#eef2ff;box-shadow:0 0 0 1px var(--primary) inset}
+  .scard .rect{background:#c9d8f8;border:1px solid #9db9f5;border-radius:3px;flex-shrink:0}
+  .scard.sel .rect{background:var(--primary);border-color:var(--primary)}
+  .scard .rt{font-size:13px;font-weight:600;line-height:1}
+  .scard .rs{font-size:11px;color:var(--muted);line-height:1}
+  /* 进度 */
+  .prog{height:8px;background:#e5e7eb;border-radius:6px;overflow:hidden;margin-top:6px}
+  .prog .bar{height:100%;width:40%;background:var(--primary);border-radius:6px;animation:ind 1.1s infinite ease-in-out}
+  @keyframes ind{0%{margin-left:-40%}100%{margin-left:100%}}
+  .ptxt{font-size:12px;color:var(--muted);margin-top:6px}
+  .meta{font-size:12px;color:var(--muted);margin-top:8px}
+</style>
+</head>
+<body>
+<header>BMD小工具 <small>网页版 AI 工具 · 直连 ai-platform.xwfintech.com</small></header>
+<div class="wrap">
+
+  <div class="banner">ℹ️ <span>网页版：浏览器直接打开即用，<b>密钥仅保存在你本机浏览器</b>，不会上传服务器；多人可同时使用，各自填自己的密钥。</span></div>
+
+  <!-- 配置 -->
+  <div class="card">
+    <div class="cfg">
+      <div>
+        <label>API 密钥（sk-...，仅存本机浏览器）</label>
+        <input id="key" type="password" placeholder="粘贴你的 sk- 密钥">
+      </div>
+      <div>
+        <label>访问口令（管理员提供，可选）</label>
+        <input id="pw" type="password" placeholder="如未设置口令可留空">
+      </div>
+      <button onclick="saveCfg()">保存</button>
+      <button class="ghost" onclick="testConn()">连接测试</button>
+    </div>
+    <div class="status" id="cfg-status"><span class="dot" style="background:#9ca3af"></span>未保存 / 未连接</div>
+  </div>
+
+  <div class="tabs">
+    <div class="tab active">图像</div>
+    <div class="tab">语音转文字</div>
+    <div class="tab">语音合成</div>
+  </div>
+
+  <!-- 图像（文生图 / 参考图 / 多图合成） -->
+  <div class="panel active">
+    <div class="card">
+      <label class="f">提示词 <span id="img-mode-tag" style="color:var(--primary);font-size:12px">（当前模式：文生图）</span></label>
+      <textarea id="img-prompt">一只戴帽子的猫，水彩风格</textarea>
+      <label class="f">上传参考图（可选，最多 10 张，可分多次追加选择）：不传 = 文生图；1 张 = 参考图编辑；多张 = 多图合成</label>
+      <input type="file" id="img-file" accept="image/*" multiple onchange="onImgPick()">
+      <div class="prev" id="img-prev"></div>
+      <div class="count" id="img-count"></div>
+      <div class="grid2">
+        <div>
+          <label class="f">尺寸（点击选择，或自定义输入）</label>
+          <input type="text" id="img-size" value="1024x1024" oninput="updRatio('img-size','img-ratio')">
+          <div id="img-sizes"></div>
+          <span class="hint" id="img-ratio"></span>
+        </div>
+        <div>
+          <label class="f">数量（1–4）</label>
+          <input type="number" id="img-n" value="1" min="1" max="4">
+        </div>
+      </div>
+      <div class="grid2" style="margin-top:14px">
+        <div>
+          <label class="f">生成质量</label>
+          <select id="img-quality">
+            <option value="">自动</option>
+            <option value="low">低（快、省，适合试稿）</option>
+            <option value="medium">中</option>
+            <option value="high">高（慢，细节最佳）</option>
+          </select>
+          <label class="f">背景</label>
+          <select id="img-bg">
+            <option value="">自动</option>
+            <option value="transparent">透明（适合贴图/素材）</option>
+            <option value="opaque">不透明</option>
+          </select>
+        </div>
+        <div>
+          <label class="f">输出格式</label>
+          <select id="img-fmt">
+            <option value="">png（默认）</option>
+            <option value="jpeg">jpeg</option>
+            <option value="webp">webp</option>
+          </select>
+          <label class="f">参考图关联性（仅参考图模式生效）</label>
+          <select id="img-fidelity">
+            <option value="low">低 · 自由发挥</option>
+            <option value="high">高 · 忠实参考图（保留人脸/细节）</option>
+          </select>
+        </div>
+      </div>
+      <button class="go" id="img-btn" onclick="genImage()">生成图片</button>
+      <div class="out" id="img-out">等待生成…</div>
+    </div>
+  </div>
+
+  <!-- 语音转文字 -->
+  <div class="panel">
+    <div class="card">
+      <label class="f">音频文件（支持 wav / mp3；其他格式请先转换；文件过大易超时）</label>
+      <input type="file" id="asr-file" accept=".wav,.mp3,audio/wav,audio/mpeg">
+      <label class="f">热词提示（选填，逗号分隔：人名/产品名/行业术语，可减少错字）</label>
+      <input type="text" id="asr-hotwords" placeholder="例如：新希望，天翔CROS，普惠金融">
+      <div class="hint">转写模型固定为 credit-asr（实测对中文最准确、速度最快）。m4a 等格式请先转换为 wav / mp3。</div>
+      <button class="go" id="asr-btn" onclick="asr()">开始转写</button>
+      <div class="out" id="asr-out">上传音频后点击转写（超过 3 分钟未完成将自动取消并提示）</div>
+    </div>
+  </div>
+
+  <!-- 语音合成 -->
+  <div class="panel">
+    <div class="card">
+      <label class="f">要合成的文字</label>
+      <textarea id="tts-input">你好，这是语音合成测试。</textarea>
+      <label class="f">模型</label>
+      <select id="tts-model"><option>IndexTTS-1.5</option></select>
+      <button class="go" id="tts-btn" onclick="tts()">合成语音</button>
+      <div class="out" id="tts-out">点击合成后在此播放</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+function $(id){return document.getElementById(id);}
+function show(id,txt){const el=$(id);el.textContent=txt;el.classList.add("err");}
+function showOk(id,html){const el=$(id);el.innerHTML=html;el.classList.remove("err");}
+
+// ---- 访问口令：随请求发送，验证网关 ----
+function pwHeader(){
+  const pw = ($("pw").value||"").trim();
+  return pw ? {"X-Access-Password": pw} : {};
+}
+
+// ---- 多图选择 / 预览 / 删除 ----
+let imgFiles=[];
+let imgUrls=[];
+function onImgPick(){
+  const incoming=[...$("img-file").files];
+  $("img-file").value="";
+  for(const f of incoming){
+    if(imgFiles.length>=10) break;
+    const dup=imgFiles.some(x=>x.name===f.name && x.size===f.size && x.lastModified===f.lastModified);
+    if(!dup) imgFiles.push(f);
+  }
+  renderPreviews();
+}
+function renderPreviews(){
+  imgUrls.forEach(u=>URL.revokeObjectURL(u)); imgUrls=[];
+  const box=$("img-prev");
+  if(!imgFiles.length){ box.innerHTML=""; $("img-count").textContent=""; updMode(); return; }
+  box.innerHTML=imgFiles.map((f,i)=>{
+    const u=URL.createObjectURL(f); imgUrls.push(u);
+    return `<div class="thumb"><img src="${u}"><span class="rm" title="移除" onclick="removeImg(${i})">×</span></div>`;
+  }).join("");
+  $("img-count").innerHTML=`已选 ${imgFiles.length}/10 张 · <a href="javascript:void(0)" style="color:var(--primary)" onclick="clearImgs()">清空全部</a>`;
+  updMode();
+}
+function removeImg(i){ imgFiles.splice(i,1); renderPreviews(); }
+function clearImgs(){ imgFiles=[]; renderPreviews(); }
+function updMode(){
+  const n=imgFiles.length;
+  $("img-mode-tag").textContent = n===0 ? "（当前模式：文生图）"
+    : n===1 ? "（当前模式：参考图编辑）" : `（当前模式：${n} 图合成）`;
+}
+
+// ---- 尺寸选择器 ----
+const SIZE_GROUPS = [
+  {label:"方图", items:[{v:"1024x1024", ar:"1:1", rect:[22,22]}]},
+  {label:"竖版", items:[
+    {v:"768x1024",  ar:"3:4",  rect:[19,25]},
+    {v:"1024x1536", ar:"2:3",  rect:[17,26]},
+    {v:"720x1280",  ar:"9:16", rect:[15,26]},
+  ]},
+  {label:"横版", items:[
+    {v:"1024x768",  ar:"4:3",  rect:[25,19]},
+    {v:"1536x1024", ar:"3:2",  rect:[26,17]},
+    {v:"1280x720",  ar:"16:9", rect:[26,15]},
+  ]},
+];
+function renderSizes(boxId){
+  $(boxId).innerHTML = SIZE_GROUPS.map(g=>
+    `<div class="sizerow"><span class="glabel">${g.label}</span>` +
+    `<div class="cards">` + g.items.map(s=>
+      `<div class="scard" data-v="${s.v}" onclick="setSize('img-size','${s.v}')">` +
+      `<div class="rect" style="width:${s.rect[0]}px;height:${s.rect[1]}px"></div>` +
+      `<span class="rt">${s.ar}</span><span class="rs">${s.v}</span></div>`
+    ).join("") + `</div></div>`
+  ).join("");
+}
+function setSize(inputId,v){$(inputId).value=v; updRatio(inputId,"img-ratio");}
+
+function gcd(a,b){return b? gcd(b,a%b):a;}
+function ratioStr(w,h){
+  w=parseInt(w);h=parseInt(h);
+  if(!w||!h) return "";
+  const g=gcd(w,h);
+  return (w/g)+":"+(h/g);
+}
+function updRatio(inp,out){
+  const val=$(inp).value.trim();
+  const v=val.toLowerCase().split("x");
+  if(v.length===2){
+    const r=ratioStr(v[0],v[1]);
+    $(out).textContent = r ? ("比例 "+r) : "";
+  }else{
+    $(out).textContent = "格式如 1024x1024";
+  }
+  document.querySelectorAll(".scard").forEach(c=>c.classList.toggle("sel", c.dataset.v===val.toLowerCase()));
+}
+
+// ---- 错误友好化 ----
+function fmtErr(e){
+  if(e && e.name==="AbortError") return "请求超时：处理时间过长已自动取消。可稍后重试，或改用更小的文件/更短的内容。";
+  let msg=(e&&e.message)?e.message:String(e);
+  msg=msg.replace(/^错误:\s*/,"");
+  try{
+    const j=JSON.parse(msg);
+    const m=(j.error&&j.error.message)||j.error||j.message||JSON.stringify(j);
+    if(/访问口令不正确|访问口令/.test(m)) return "访问口令不正确：请在页面顶部「访问口令」填入管理员提供的口令后点【保存】再试。";
+    if(/out of memory/i.test(m)) return "平台显存不足（模型繁忙），请稍后重试。";
+    if(/connection refused|bad_response_status_code/i.test(m)) return "模型节点暂不可用（平台侧连接失败），请稍后重试。";
+    if(/unsupported file format|format not recognised/i.test(m)) return "该音频格式不被支持（如 m4a）。请先将音频转换为 wav / mp3 后重试。";
+    if(/400|Bad Request/i.test(m)) return "请求被拒绝：可能是文件格式或大小不支持。建议用 wav/常见格式、适当减小文件。";
+    if(/502|代理请求失败/i.test(m)) return "代理连接平台失败，请检查网络后重试。";
+    return String(m).slice(0,220);
+  }catch(_){ return msg.slice(0,220); }
+}
+
+// ---- 配置（网页版：仅存本机浏览器，不上传服务器） ----
+function loadCfg(){
+  $("key").value = localStorage.getItem("xwf_key") || "";
+  $("pw").value  = localStorage.getItem("xwf_pw")  || "";
+  renderSizes("img-sizes");
+  updRatio("img-size","img-ratio");
+}
+// 网页版 API 与页面同源，无需拼接地址
+function reqUrl(path){ return path; }
+function saveCfg(){
+  localStorage.setItem("xwf_key", $("key").value.trim());
+  localStorage.setItem("xwf_pw",  $("pw").value.trim());
+  setStatus(true, "已保存（密钥与口令仅存本机浏览器）");
+}
+function setStatus(ok,msg){
+  const c = ok ? "var(--ok)" : "var(--err)";
+  $("cfg-status").innerHTML = `<span class="dot" style="background:${c}"></span>${msg}`;
+}
+async function testConn(){
+  try{
+    const r = await fetch("/xwf/config", {cache:"no-store", headers: pwHeader()});
+    if(!r.ok) throw new Error("HTTP "+r.status);
+    const j = await r.json();
+    if(j.access_protected && !($("pw").value||"").trim()){
+      setStatus(false, "已连接，但需要访问口令——请在上方「访问口令」填入管理员提供的口令后点【保存】");
+    }else{
+      setStatus(true, j.access_protected ? "已连接 · 访问口令已生效" : "已连接（服务正常）");
+    }
+  }catch(e){
+    const msg = (e && e.message) ? e.message : String(e);
+    setStatus(false, "连接失败（"+msg+"）——请确认网址是否正确、服务是否在运行");
+  }
+}
+
+// ---- 进度 ----
+let gTimer=null;
+function busy(outId,label){
+  showOk(outId, `<div class="prog"><div class="bar"></div></div><div class="ptxt" id="${outId}-ptxt">${label}（0s）</div>`);
+  const t0=Date.now();
+  if(gTimer) clearInterval(gTimer);
+  gTimer=setInterval(()=>{ const el=$(`${outId}-ptxt`); if(el) el.textContent=`${label}（${Math.floor((Date.now()-t0)/1000)}s）`; },500);
+}
+function stopBusy(){ if(gTimer){clearInterval(gTimer);gTimer=null;} }
+
+// ---- 统一请求（带超时 + 访问口令头） ----
+async function call(path, form, isBlob, timeoutMs){
+  const key  = $("key").value.trim();
+  if(key) form.append("api_key", key);
+  const headers = pwHeader();
+  const ctrl = new AbortController();
+  const timer = setTimeout(()=>ctrl.abort(), timeoutMs || 300000);
+  let r;
+  try{
+    r = await fetch(reqUrl(path), {method:"POST", body: form, headers, signal: ctrl.signal});
+  } finally { clearTimeout(timer); }
+  if(isBlob){
+    if(!r.ok){
+      let msg="HTTP "+r.status;
+      try{ const j=await r.json(); msg=JSON.stringify(j); }catch(_){}
+      throw new Error(msg);
+    }
+    return await r.blob();
+  }
+  const ct = r.headers.get("content-type")||"";
+  const j = ct.includes("application/json") ? await r.json() : {};
+  if(!r.ok) throw new Error(JSON.stringify(j));
+  return j;
+}
+function renderImgs(outId,images,meta,ext){
+  ext = ext || "png";
+  const arr = images||[];
+  if(!arr.length){ showOk(outId, "无图返回" + (meta?`<div class="meta">${meta}</div>`:"")); return; }
+  const grid = arr.map((u,i)=>`<div class="imgwrap"><img class="result" src="${u}"><br><a class="dl" href="${u}" download="img_${i+1}.${ext}">下载图${i+1}</a></div>`).join("");
+  const count = `<div class="img-count">共 ${arr.length} 张</div>`;
+  showOk(outId, count + `<div class="img-grid">${grid}</div>` + (meta?`<div class="meta">${meta}</div>`:""));
+}
+
+// ---- 图像：文生图 / 参考图 / 多图合成 ----
+async function genImage(){
+  const btn=$("img-btn"); btn.disabled=true;
+  const f=new FormData();
+  f.append("prompt",$("img-prompt").value);
+  f.append("size",$("img-size").value.trim()||"1024x1024");
+  f.append("n",$("img-n").value||"1");
+  const refs=imgFiles;
+  refs.forEach(x=>f.append("image",x));
+  const q=$("img-quality").value; if(q) f.append("quality",q);
+  const bg=$("img-bg").value;     if(bg) f.append("background",bg);
+  let fmt=$("img-fmt").value;
+  if(bg==="transparent" && fmt==="jpeg"){ fmt="png"; $("img-fmt").value="png"; }
+  if(fmt) f.append("output_format",fmt);
+  if(refs.length) f.append("input_fidelity", $("img-fidelity").value);
+  const nVal = parseInt($("img-n").value||"1",10)||1;
+  busy("img-out", refs.length===0 ? (nVal>1?`生成中（共 ${nVal} 张）`:"生成中") : (refs.length===1?"生成中（参考图模式）":`生成中（${refs.length} 图合成）`));
+  try{
+    const j=await call("/xwf/image/generate",f,false,300000);
+    stopBusy();
+    const meta = (j.model||"") + (j.count?` · 共 ${j.count} 张`:"") + (j.ref_count?` · 参考图 x ${j.ref_count}`:"") + (bg==="transparent"&&$("img-fmt").value==="png"&&fmt==="png"?" · 透明背景已用 png":"");
+    renderImgs("img-out",j.images,meta,fmt||"png");
+  }catch(e){ stopBusy(); show("img-out","错误: "+fmtErr(e)); }
+  finally{ btn.disabled=false; }
+}
+
+// ---- ASR ----
+const ASR_MODEL = "credit-asr";
+function asrFormatBlocked(file){
+  const ext=(file.name.split(".").pop()||"").toLowerCase();
+  if(!["wav","mp3"].includes(ext)){
+    return `credit-asr 仅支持 wav / mp3 格式，当前文件是 .${ext}。请先转换为 wav 或 mp3 后重试。`;
+  }
+  return null;
+}
+async function asr(){
+  const file=$("asr-file").files[0];
+  if(!file){show("asr-out","请先选音频");return;}
+  const blocked=asrFormatBlocked(file);
+  if(blocked){ show("asr-out","错误: "+blocked); return; }
+  const btn=$("asr-btn"); btn.disabled=true;
+  const f=new FormData(); f.append("file",file); f.append("model",ASR_MODEL);
+  const hw=$("asr-hotwords").value.trim(); if(hw) f.append("prompt",hw);
+  busy("asr-out","转写中");
+  try{
+    const j=await call("/xwf/audio/transcribe",f,false,180000);
+    stopBusy();
+    const txt=j.text||j.transcript||(j.data&&j.data[0]&&j.data[0].text)||JSON.stringify(j,null,2);
+    showOk("asr-out",txt);
+  }catch(e){ stopBusy(); show("asr-out","错误: "+fmtErr(e)); }
+  finally{ btn.disabled=false; }
+}
+
+// ---- 语音合成 ----
+async function tts(){
+  const btn=$("tts-btn"); btn.disabled=true;
+  const f=new FormData(); f.append("input",$("tts-input").value); f.append("model",$("tts-model").value);
+  busy("tts-out","合成中");
+  try{
+    const b=await call("/xwf/audio/tts",f,true,180000);
+    stopBusy();
+    const u=URL.createObjectURL(b);
+    showOk("tts-out",`<audio controls src="${u}"></audio>`);
+  }catch(e){ stopBusy(); show("tts-out","错误: "+fmtErr(e)); }
+  finally{ btn.disabled=false; }
+}
+
+// ---- 标签页 ----
+document.querySelectorAll(".tab").forEach((t,i)=>{
+  t.onclick=()=>{
+    document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
+    document.querySelectorAll(".panel").forEach(x=>x.classList.remove("active"));
+    t.classList.add("active");
+    document.querySelectorAll(".panel")[i].classList.add("active");
+  };
+});
+
+loadCfg();
+</script>
+</body>
+</html>
