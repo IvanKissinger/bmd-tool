@@ -1,0 +1,18 @@
+{
+  "name": "bmd-tool-optimize",
+  "version": "1.0.0",
+  "description": "给品牌市场部同事共用的网页 AI 工具：文生图 / 参考图编辑 / 多图合成、语音转文字、语音合成。浏览器打开即用，直连公司平台 `ai-platform.xwfintech.com`，不经过第三方。",
+  "main": "index.js",
+  "directories": {
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "node tests/lightbox.test.js && node tests/assets.test.js && node tests/paste.test.js && node tests/naming.test.js && node tests/pastezone.test.js && node tests/ui-a11y.test.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "jsdom": "^31.2.0"
+  }
+}

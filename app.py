@@ -25,13 +25,19 @@ from fastapi.middleware.cors import CORSMiddleware
 BASE = "https://ai-platform.xwfintech.com/v1"
 PORT = int(os.environ.get("PORT", "10000"))
 ACCESS_PASSWORD = os.environ.get("BMD_ACCESS_PASSWORD", "").strip()
+# 单文件上传上限（默认 16MB，可用 BMD_MAX_UPLOAD_MB 调整），防止超大文件把内存打爆
+MAX_UPLOAD_BYTES = int(os.environ.get("BMD_MAX_UPLOAD_MB", "16")) * 1024 * 1024
 
 app = FastAPI(title="BMD小工具（网页版）")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"], allow_methods=["*"], allow_headers=["*"],
 )
-client = httpx.AsyncClient(timeout=300.0)
+# 显式连接池上限，避免并发请求无界创建连接
+client = httpx.AsyncClient(
+    timeout=300.0,
+    limits=httpx.Limits(max_connections=100, max_keepalive_connections=20, keepalive_expiry=30.0),
+)
 
 
 def html_path():
@@ -44,7 +50,7 @@ async def access_gate(request: Request, call_next):
     if ACCESS_PASSWORD:
         path = request.url.path
         # 首页与配置探测保持开放，便于前端知道"需要口令"并提示用户输入
-        if path not in ("/", "/xwf/config"):
+        if path not in ("/", "/xwf/config", "/health"):
             if request.headers.get("X-Access-Password", "") != ACCESS_PASSWORD:
                 return JSONResponse(
                     status_code=401,
@@ -63,14 +69,20 @@ def resolve_key(request: Request, form_key: str = ""):
 
 
 def parse_images(payload: dict):
-    return ["data:image/png;base64," + it["b64_json"]
-            for it in payload.get("data", []) if it.get("b64_json")]
+    """解析平台返回的图片：优先 b64_json 转 data URI；兼容平台忽略格式参数时回落的 url。"""
+    out = []
+    for it in payload.get("data", []):
+        if it.get("b64_json"):
+            out.append("data:image/png;base64," + it["b64_json"])
+        elif it.get("url"):
+            out.append(it["url"])
+    return out
 
 
 async def proxy_to(target_url: str, key: str, *, json_body=None, data=None, files=None, retries: int = 1):
     """转发到平台；对 5xx / 网络异常做最多 retries 次重试（间隔 3s）。返回 httpx.Response 或异常对象。"""
     last = None
-    for _ in range(retries + 1):
+    for attempt in range(retries + 1):
         try:
             kw = {"headers": {"Authorization": f"Bearer {key}"}}
             if json_body is not None:
@@ -85,7 +97,9 @@ async def proxy_to(target_url: str, key: str, *, json_body=None, data=None, file
             last = r  # 5xx：记下，准备重试
         except Exception as e:  # 网络异常
             last = e
-        await asyncio.sleep(3)
+        # 只有还要重试时才等待，最后一次失败直接返回，不多睡 3 秒
+        if attempt < retries:
+            await asyncio.sleep(3)
     return last
 
 
@@ -100,6 +114,26 @@ def upstream_msg(resp):
 
 def no_key_response():
     return JSONResponse(status_code=400, content={"error": "未填写 API 密钥：请在页面顶部填写你自己的 sk- 密钥"})
+
+
+def oversized_response():
+    mb = MAX_UPLOAD_BYTES // (1024 * 1024)
+    return JSONResponse(status_code=413, content={
+        "error": f"上传文件过大（上限 {mb}MB），请压缩或裁剪后再试，避免服务端内存被占满"})
+
+
+async def read_upload(f: UploadFile):
+    """受控读取上传文件；超限返回 (None, 错误响应)，正常返回 (raw, None)。"""
+    raw = await f.read()
+    if len(raw) > MAX_UPLOAD_BYTES:
+        return None, oversized_response()
+    return raw, None
+
+
+@app.get("/health")
+async def health():
+    """供容器/平台探活，无需口令。"""
+    return {"status": "ok", "max_upload_mb": MAX_UPLOAD_BYTES // (1024 * 1024)}
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -117,17 +151,17 @@ async def get_cfg():
     }
 
 
-async def _one_gen(key, model, prompt, size, extra, imgs):
-    """单次生成/编辑请求，返回 {"images":[...]} 或 {"error":"..."}。"""
+async def _one_gen(key, model, prompt, size, extra, imgs, n=1):
+    """单次生成/编辑请求（可一次要 n 张），返回 {"images":[...]} 或 {"error":"..."}。"""
     if imgs:
         fkey = "image" if len(imgs) == 1 else "image[]"
         files = [(fkey, (name, raw, ct)) for (name, raw, ct) in imgs]
         # 平台默认返回 url 字段，而本工具 parse_images 只认 b64_json —— 必须显式要回 b64
-        data = {"model": model, "prompt": prompt, "size": size,
+        data = {"model": model, "prompt": prompt, "size": size, "n": n,
                 "response_format": "b64_json", **extra}
         r = await proxy_to(f"{BASE}/images/edits", key, data=data, files=files, retries=1)
     else:
-        body = {"model": model, "prompt": prompt, "size": size,
+        body = {"model": model, "prompt": prompt, "size": size, "n": n,
                 "response_format": "b64_json", **extra}
         r = await proxy_to(f"{BASE}/images/generations", key, json_body=body, retries=1)
     if isinstance(r, Exception):
@@ -159,7 +193,9 @@ async def image_generate(
     imgs = []
     for f in (image or []):
         if f and f.filename:
-            raw = await f.read()
+            raw, err = await read_upload(f)
+            if err:
+                return err
             if raw:
                 imgs.append((f.filename, raw, f.content_type or "image/png"))
     extra = {}
@@ -168,20 +204,39 @@ async def image_generate(
             extra[k] = v
     if imgs and input_fidelity:
         extra["input_fidelity"] = input_fidelity
-    sem = asyncio.Semaphore(3)
+    # 策略：优先单次请求要 n 张（省配额/连接）；若平台不支持批量或返回不足，
+    # 再逐个补跑缺失张数。部分失败时保留已成功的图，而不是整批 502 丢光。
+    first = await _one_gen(key, model, prompt, size, dict(extra), imgs, n=n)
+    images_out = list(first.get("images", []))
+    failures = []
 
-    async def _run():
-        async with sem:
-            return await _one_gen(key, model, prompt, size, dict(extra), imgs)
+    if "error" in first:
+        failures.append(first["error"])
+    if len(images_out) < n:
+        missing = n - len(images_out)
+        sem = asyncio.Semaphore(3)
 
-    results = await asyncio.gather(*[_run() for _ in range(n)])
-    images_out = []
-    for res in results:
-        if "error" in res:
-            return JSONResponse(status_code=502, content={"error": res["error"]})
-        images_out.extend(res.get("images", []))
-    return {"images": images_out, "model": model,
-            "from_reference": bool(imgs), "ref_count": len(imgs), "count": len(images_out)}
+        async def _run():
+            async with sem:
+                return await _one_gen(key, model, prompt, size, dict(extra), imgs, n=1)
+
+        for res in await asyncio.gather(*[_run() for _ in range(missing)]):
+            if "error" in res:
+                failures.append(res["error"])
+            else:
+                images_out.extend(res.get("images", []))
+
+    if not images_out:
+        return JSONResponse(status_code=502, content={"error": failures[0] if failures else "生成失败"})
+
+    result = {"images": images_out, "model": model,
+              "from_reference": bool(imgs), "ref_count": len(imgs), "count": len(images_out)}
+    if failures:
+        # failed 指用户实际少拿到的张数（批量失败后若已补跑成功则不算损失）
+        result.update({"partial": True,
+                       "failed": max(0, n - len(images_out)),
+                       "errors": failures[:5]})
+    return result
 
 
 @app.post("/xwf/image/edit")
@@ -198,9 +253,13 @@ async def image_edit(
     key = resolve_key(request, api_key)
     if not key:
         return no_key_response()
-    raw = await image.read()
+    raw, err = await read_upload(image)
+    if err:
+        return err
     files = {"image": (image.filename, raw, image.content_type or "image/png")}
-    data = {"model": model, "prompt": prompt, "n": n}
+    # 平台 edits 默认返回 url，而前端只认 b64_json —— 与 generate 一样显式要求回传 b64
+    data = {"model": model, "prompt": prompt, "n": n,
+            "response_format": "b64_json"}
     if size and model.startswith("gpt-image"):
         data["size"] = size
     r = await proxy_to(f"{BASE}/images/edits", key, data=data, files=files, retries=1)
@@ -222,7 +281,9 @@ async def audio_transcribe(
     key = resolve_key(request, api_key)
     if not key:
         return no_key_response()
-    raw = await file.read()
+    raw, err = await read_upload(file)
+    if err:
+        return err
     if not raw:
         return JSONResponse(status_code=400, content={"error": "未收到音频文件，请先选择文件"})
     ct = file.content_type or "audio/wav"
@@ -265,12 +326,8 @@ async def audio_tts(
 
 
 def upstream_error(resp):
-    try:
-        body = resp.json()
-        msg = (body.get("error", {}) or {}).get("message") or body.get("message") or json.dumps(body, ensure_ascii=False)
-    except Exception:
-        msg = resp.text or f"HTTP {resp.status_code}"
-    return JSONResponse(status_code=resp.status_code, content={"error": msg})
+    """把平台错误响应转成 JSONResponse，错误文案与 upstream_msg 保持同一来源。"""
+    return JSONResponse(status_code=resp.status_code, content={"error": upstream_msg(resp)})
 
 
 if __name__ == "__main__":

@@ -6,55 +6,177 @@
 <title>BMD小工具（网页版）</title>
 <style>
   :root{
-    --bg:#f3f5f9; --card:#fff; --primary:#2f6bff; --primary-d:#1d4ed8;
-    --text:#1f2933; --muted:#6b7280; --border:#e5e7eb; --ok:#16a34a; --warn:#d97706; --err:#dc2626;
+    /* 语义色 token（保留蓝色品牌主色，补齐层次） */
+    --bg:#f4f6fb; --card:#ffffff; --primary:#2f6bff; --primary-d:#1d4ed8; --primary-soft:#eef2ff;
+    --text:#16202e; --muted:#5b6675; --border:#e3e8f0; --border-strong:#cbd5e1;
+    --ok:#15803d; --ok-bg:#ecfdf3; --warn:#b45309; --warn-bg:#fffbeb; --err:#dc2626; --err-bg:#fef2f2;
+    /* 间距 / 圆角 / 阴影 token */
+    --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px;
+    --radius:12px; --radius-sm:8px; --shadow:0 1px 3px rgba(16,24,40,.06); --shadow-lg:0 8px 28px rgba(16,24,40,.14);
+    --ring:0 0 0 3px rgba(47,107,255,.35);
+    --header-grad:linear-gradient(105deg,#1e4ed8 0%,#2f6bff 48%,#5b8cff 100%);
+    /* 字号阶梯（12/14/16/18/24/32）与动效 token（技能 motion-consistency / duration-timing） */
+    --fs-xs:12px; --fs-sm:13px; --fs-base:14px; --fs-md:16px; --fs-lg:18px; --fs-xl:24px; --fs-2xl:32px;
+    --dur-fast:140ms; --dur-base:200ms; --dur-slow:320ms;
+    --ease-out:cubic-bezier(.2,.8,.2,1); --ease-in:cubic-bezier(.4,0,1,1);
+    /* z-index 分层 0/10/20/40/100/1000 */
+    --z-base:10; --z-sticky:40; --z-side:100; --z-modal:1000;
+    color-scheme:light;
   }
   *{box-sizing:border-box}
-  body{margin:0;font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text)}
-  header{background:linear-gradient(90deg,#2f6bff,#5b8cff);color:#fff;padding:14px 22px;font-size:18px;font-weight:600;display:flex;align-items:baseline;gap:10px}
-  header small{font-weight:400;opacity:.85;font-size:12px}
-  .wrap{max-width:880px;margin:0 auto;padding:16px}
-  .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px 18px;margin-bottom:14px}
+  body{margin:0;font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;color:var(--text);
+    background:radial-gradient(1200px 480px at 50% -160px,#dce7ff 0%,var(--bg) 62%);
+    line-height:1.6;font-size:var(--fs-base);-webkit-font-smoothing:antialiased;min-height:100vh}
+  /* 数字/计时用等宽，避免刷新时布局跳动（技能 tabular-numbers） */
+  .img-count,#lb-counter,.ptxt,#asset-badge,#asset-count,#name-start{font-variant-numeric:tabular-nums}
+  /* 键盘焦点：所有可交互元素可见焦点环（WCAG 2.4.7 / 技能 HIGH 级要求） */
+  a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,[tabindex]:focus-visible{
+    outline:none;box-shadow:var(--ring);border-radius:var(--radius-sm)}
+  header{background:var(--header-grad);color:#fff;padding:15px 24px;display:flex;align-items:center;gap:12px;
+    font-size:19px;font-weight:700;letter-spacing:.2px;box-shadow:0 4px 18px rgba(30,78,216,.28);position:relative}
+  header .logo{width:34px;height:34px;border-radius:10px;background:rgba(255,255,255,.18);
+    display:flex;align-items:center;justify-content:center;flex-shrink:0}
+  header .brand{display:flex;flex-direction:column;line-height:1.2}
+  header .brand small{font-weight:400;opacity:.88;font-size:11.5px;margin-top:3px;letter-spacing:.3px}
+  header .hbadge{margin-left:auto;font-size:11px;font-weight:500;background:rgba(255,255,255,.16);
+    border:1px solid rgba(255,255,255,.32);padding:5px 11px;border-radius:20px;letter-spacing:.3px}
+  .wrap{max-width:900px;margin:0 auto;padding:20px 16px 40px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:18px 20px;
+    margin-bottom:16px;box-shadow:0 2px 10px rgba(16,24,40,.05),0 12px 28px rgba(16,24,40,.04)}
+  .card-h{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:700;color:var(--text);
+    margin:0 0 14px;padding-bottom:11px;border-bottom:1px solid var(--border)}
+  .card-h .ico{width:26px;height:26px;border-radius:8px;background:var(--primary-soft);color:var(--primary);
+    display:flex;align-items:center;justify-content:center;flex-shrink:0}
+  .card-h .sub{margin-left:auto;font-size:11.5px;font-weight:400;color:var(--muted)}
   /* 配置区 */
   .cfg{display:grid;grid-template-columns:1fr 1fr auto auto;gap:10px;align-items:end}
   .cfg label{font-size:12px;color:var(--muted);display:block;margin-bottom:4px}
-  .cfg input{width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px}
-  .cfg button{padding:9px 18px;border:0;border-radius:8px;background:var(--primary);color:#fff;font-size:13px;cursor:pointer;white-space:nowrap}
-  .cfg button.ghost{background:#eef2ff;color:var(--primary)}
+  .cfg input{width:100%;padding:8px 10px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);font-size:13px;
+    transition:border-color var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out)}
+  .cfg button{padding:9px 18px;border:0;border-radius:var(--radius-sm);background:var(--primary);color:#fff;font-size:13px;
+    cursor:pointer;white-space:nowrap;transition:background var(--dur-fast) var(--ease-out)}
+  .cfg button:hover{background:var(--primary-d)}
+  .cfg button.ghost{background:var(--primary-soft);color:var(--primary)}
+  .cfg button.ghost:hover{background:#dfe7ff}
   .status{font-size:12px;margin-top:10px}
-  .banner{display:flex;align-items:center;gap:8px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;
-    border-radius:10px;padding:11px 14px;margin-bottom:14px;font-size:13px;line-height:1.5}
-  .banner b{color:#1e3a8a}
+  .banner{display:flex;align-items:flex-start;gap:9px;background:linear-gradient(95deg,#eef4ff,#f5f8ff);border:1px solid #c7d6ff;
+    border-left:4px solid var(--primary);color:#1e3a8a;border-radius:var(--radius-sm);padding:12px 15px;
+    margin-bottom:16px;font-size:13px;line-height:1.55;box-shadow:var(--shadow)}
+  .banner b{color:#172554}
   .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:middle}
   @media (max-width:640px){ .cfg{grid-template-columns:1fr} }
   /* 标签页 */
-  .tabs{display:flex;gap:8px;margin-bottom:14px}
-  .tab{flex:1;text-align:center;padding:10px 0;border:1px solid var(--border);background:#fff;border-radius:10px;cursor:pointer;font-size:14px;color:var(--muted)}
-  .tab.active{background:var(--primary);color:#fff;border-color:var(--primary);font-weight:600}
+  .tabs{display:flex;gap:6px;margin-bottom:16px;background:#e9eef7;border:1px solid var(--border);
+    padding:5px;border-radius:14px}
+  .tab{flex:1;text-align:center;padding:11px 6px;border:0;background:transparent;border-radius:10px;
+    cursor:pointer;font-size:13.5px;color:var(--muted);transition:background var(--dur-fast) var(--ease-out),color var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out);font-weight:500}
+  .tab:hover{color:var(--primary)}
+  .tab.active{background:#fff;color:var(--primary);font-weight:700;box-shadow:0 2px 8px rgba(16,24,40,.1)}
+  .tab.active:hover{background:#fff;color:var(--primary-d)}
+  /* 响应式排版（技能 breakpoint-consistency / readable-font-size / no-horizontal-scroll） */
+  @media (max-width:640px){
+    body{font-size:var(--fs-md)}
+    header{padding:13px 16px;font-size:var(--fs-lg)}
+    header .hbadge{display:none}
+    .card{padding:15px}
+    .tabs .tab{font-size:var(--fs-sm)}
+  }
   .panel{display:none}
   .panel.active{display:block}
   /* 表单 */
   label.f{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
   label.f:first-child{margin-top:0}
-  input[type=text],input[type=number],textarea,select{width:100%;padding:9px 10px;border:1px solid var(--border);border-radius:8px;font-size:14px;font-family:inherit;background:#fff}
-  textarea{min-height:76px;resize:vertical}
+  input[type=text],input[type=number],textarea,select{width:100%;padding:9px 10px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);
+    font-size:14px;font-family:inherit;background:#fff;transition:border-color var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out)}
+  textarea{min-height:76px;resize:vertical;line-height:1.5}
   input[type=file]{width:100%;font-size:13px;color:var(--muted)}
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
   @media (max-width:640px){ .grid2{grid-template-columns:1fr} }
-  button.go{margin-top:16px;width:100%;background:var(--primary);color:#fff;border:0;padding:12px 18px;border-radius:10px;font-size:15px;cursor:pointer}
-  button.go:hover{background:var(--primary-d)}
-  button.go:disabled{opacity:.6;cursor:not-allowed}
+  button.go{margin-top:16px;width:100%;background:linear-gradient(100deg,#2f6bff,#4f83ff);color:#fff;border:0;padding:13px 18px;border-radius:var(--radius-sm);
+    font-size:15px;font-weight:700;cursor:pointer;letter-spacing:.3px;box-shadow:0 4px 14px rgba(47,107,255,.28);
+    transition:background var(--dur-fast) var(--ease-out),transform .08s var(--ease-out),box-shadow var(--dur-fast) var(--ease-out)}
+  button.go:hover{background:linear-gradient(100deg,#1d4ed8,#2f6bff);box-shadow:0 6px 18px rgba(47,107,255,.36)}
+  button.go:active{transform:translateY(1px)}
+  button.go:disabled{opacity:.6;cursor:not-allowed;transform:none}
   /* 多图预览 */
   .prev{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
   .prev:empty{display:none}
   .thumb{position:relative;width:84px;height:84px;border:1px solid var(--border);border-radius:8px;overflow:hidden}
   .thumb img{width:100%;height:100%;object-fit:cover;display:block}
   .thumb .rm{position:absolute;top:0;right:0;width:20px;height:20px;line-height:18px;text-align:center;background:rgba(0,0,0,.55);color:#fff;border-radius:0 0 0 8px;cursor:pointer;font-size:13px}
+  /* 粘贴区 */
+  #paste-zone{border:2px dashed #a9c2f8;border-radius:var(--radius);padding:20px;text-align:center;cursor:pointer;
+    background:linear-gradient(180deg,#f7faff,#f2f6ff);color:var(--muted);font-size:13px;line-height:1.6;
+    transition:background var(--dur-fast) var(--ease-out),border-color var(--dur-fast) var(--ease-out),transform .1s var(--ease-out);margin-top:6px}
+  #paste-zone:hover,#paste-zone.dragover{background:var(--primary-soft);border-color:var(--primary);transform:translateY(-1px)}
+  #paste-zone .pz-main{font-size:14.5px;color:var(--primary);font-weight:700}
+  #paste-zone .pz-key{display:inline-block;background:#fff;border:1px solid var(--border);border-radius:5px;
+    padding:0 6px;font-family:monospace;font-size:12px;color:var(--text)}
+  #paste-preview{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;justify-content:center}
+  #paste-preview .pz-thumb{position:relative;width:72px;height:72px;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+  #paste-preview .pz-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+  #paste-preview .pz-thumb .pz-rm{position:absolute;top:0;right:0;width:18px;height:18px;line-height:16px;text-align:center;
+    background:rgba(0,0,0,.55);color:#fff;border-radius:0 0 0 8px;cursor:pointer;font-size:12px}
+  #paste-preview .pz-empty{font-size:12px;color:var(--muted)}
   .count{font-size:12px;color:var(--muted);margin-top:6px}
   /* 结果 */
-  .out{margin-top:14px;padding:14px;background:#f8fafc;border:1px dashed var(--border);border-radius:10px;min-height:44px;font-size:14px;white-space:pre-wrap;word-break:break-all}
-  .out.err{color:var(--err);border-color:#fca5a5;background:#fef2f2}
-  img.result{max-width:100%;border-radius:8px;border:1px solid var(--border)}
+  .out{margin-top:14px;padding:14px;background:var(--bg);border:1px dashed var(--border-strong);border-radius:var(--radius-sm);
+    min-height:44px;font-size:14px;white-space:pre-wrap;word-break:break-word;line-height:1.55}
+  .out.err{color:var(--err);border-color:#fca5a5;background:var(--err-bg)}
+  img.result{max-width:100%;border-radius:var(--radius-sm);border:1px solid var(--border);cursor:zoom-in}
+  /* 全屏预览 */
+  #lightbox{display:none;position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.94);
+    align-items:center;justify-content:center;flex-direction:column;padding:30px}
+  #lightbox.show{display:flex}
+  #lightbox img{max-width:94vw;max-height:82vh;object-fit:contain;border-radius:6px}
+  .lb-toolbar{display:flex;align-items:center;gap:18px;margin-top:16px;color:#fff;font-size:14px}
+  .lb-toolbar button,.lb-toolbar a{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.35);
+    color:#fff;border-radius:8px;padding:8px 16px;font-size:14px;cursor:pointer;text-decoration:none}
+  .lb-toolbar button:hover,.lb-toolbar a:hover{background:rgba(255,255,255,.28)}
+  .lb-nav{position:absolute;top:50%;transform:translateY(-50%);width:48px;height:48px;border-radius:50%;
+    background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.35);color:#fff;font-size:28px;
+    cursor:pointer;line-height:44px;text-align:center}
+  .lb-nav:hover{background:rgba(255,255,255,.28)}
+  #lb-prev{left:24px} #lb-next{right:24px}
+  #lb-close{position:absolute;top:18px;right:24px;width:40px;height:40px;border-radius:50%;
+    background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.35);color:#fff;font-size:24px;cursor:pointer}
+  #lb-close:hover{background:rgba(255,255,255,.28)}
+  /* 资产侧栏 */
+  #asset-toggle{position:fixed;right:0;top:50%;transform:translateY(-50%);z-index:6000;
+    background:var(--primary);color:#fff;border:0;border-radius:10px 0 0 10px;padding:12px 10px;
+    font-size:13px;cursor:pointer;writing-mode:vertical-rl;letter-spacing:2px;box-shadow:-2px 0 10px rgba(0,0,0,.12)}
+  #asset-toggle:hover{background:var(--primary-d)}
+  #asset-badge{background:#fff;color:var(--primary);border-radius:9px;padding:1px 6px;font-size:11px;margin-top:6px;letter-spacing:0}
+  #asset-sidebar{position:fixed;top:0;right:0;bottom:0;width:340px;max-width:90vw;z-index:7000;
+    background:var(--card);border-left:1px solid var(--border);box-shadow:-6px 0 24px rgba(0,0,0,.12);
+    transform:translateX(105%);transition:transform var(--dur-slow) var(--ease-out);display:flex;flex-direction:column}
+  #asset-sidebar.open{transform:translateX(0)}
+  .as-head{display:flex;align-items:center;justify-content:space-between;padding:16px;border-bottom:1px solid var(--border);
+    background:linear-gradient(100deg,#f3f7ff,#fafbff)}
+  .as-head .as-title{font-size:16px;font-weight:700;color:var(--primary-d)}
+  .as-head .as-title small{font-weight:400;color:var(--muted);font-size:12px;margin-left:6px}
+  .as-head button{background:none;border:0;color:var(--muted);font-size:13px;cursor:pointer;padding:4px 8px;border-radius:6px}
+  .as-head button:hover{background:var(--bg);color:var(--text)}
+  .as-head button.danger:hover{color:var(--err)}
+  .as-hint{font-size:12px;color:var(--muted);padding:10px 16px;line-height:1.5;border-bottom:1px solid var(--border)}
+  #asset-list{flex:1;overflow:auto;padding:12px 16px;display:grid;grid-template-columns:1fr 1fr;gap:10px;align-content:start}
+  .as-empty{grid-column:1/-1;text-align:center;color:var(--muted);font-size:13px;padding:40px 10px;line-height:1.7}
+  .as-item{border:1px solid var(--border);border-radius:10px;overflow:hidden;background:#fff}
+  .as-item img{width:100%;aspect-ratio:1;object-fit:cover;display:block;cursor:zoom-in;background:var(--bg)}
+  .as-ops{display:flex;gap:4px;padding:6px;flex-wrap:wrap;justify-content:center}
+  .as-ops button,.as-ops a{font-size:11px;padding:4px 7px;border:1px solid var(--border);border-radius:6px;
+    background:#fff;color:var(--primary);text-decoration:none;cursor:pointer}
+  .as-ops button:hover,.as-ops a:hover{background:#eef2ff}
+  .as-ops button.del:hover{color:var(--err);border-color:#fca5a5}
+  /* 命名规则 */
+  .name-rule{background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-top:14px}
+  .nr-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .nr-row input[type=text]{width:150px}
+  .nr-row .nr-label{font-size:12px;color:var(--muted)}
+  .nr-row button{padding:8px 14px;border:0;border-radius:8px;background:var(--primary);color:#fff;font-size:13px;cursor:pointer}
+  .nr-row button:hover{background:var(--primary-d)}
+  .fname-input{width:100%;max-width:210px;padding:4px 6px;border:1px solid var(--border);border-radius:6px;
+    font-size:12px;font-family:inherit;text-align:center}
   .img-count{font-size:13px;font-weight:600;color:var(--primary);margin:4px 0 10px}
   .img-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
   .imgwrap{text-align:center}
@@ -65,9 +187,11 @@
   .sizerow{display:grid;grid-template-columns:40px 1fr;gap:6px 8px;margin-top:8px;align-items:start}
   .sizerow .glabel{font-size:12px;color:var(--muted);padding-top:10px}
   .sizerow .cards{display:flex;flex-wrap:wrap;gap:6px}
-  .scard{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:84px;padding:8px 6px;border:1px solid var(--border);border-radius:10px;background:#fff;cursor:pointer;user-select:none}
-  .scard:hover{border-color:#93b4ff}
-  .scard.sel{border-color:var(--primary);background:#eef2ff;box-shadow:0 0 0 1px var(--primary) inset}
+  .scard{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:86px;padding:9px 6px;
+    border:1px solid var(--border);border-radius:10px;background:#fff;cursor:pointer;user-select:none;
+    transition:border-color var(--dur-fast) var(--ease-out),background var(--dur-fast) var(--ease-out),transform .1s var(--ease-out)}
+  .scard:hover{border-color:#93b4ff;transform:translateY(-1px)}
+  .scard.sel{border-color:var(--primary);background:var(--primary-soft);box-shadow:0 0 0 1px var(--primary) inset,0 3px 10px rgba(47,107,255,.12)}
   .scard .rect{background:#c9d8f8;border:1px solid #9db9f5;border-radius:3px;flex-shrink:0}
   .scard.sel .rect{background:var(--primary);border-color:var(--primary)}
   .scard .rt{font-size:13px;font-weight:600;line-height:1}
@@ -78,16 +202,47 @@
   @keyframes ind{0%{margin-left:-40%}100%{margin-left:100%}}
   .ptxt{font-size:12px;color:var(--muted);margin-top:6px}
   .meta{font-size:12px;color:var(--muted);margin-top:8px}
+  /* ---- 动效（技能 Animation 规则：统一 token / transform 优先 / 可打断 / 不过量） ---- */
+  /* 按压缩放反馈 */
+  .cfg button:active:not(:disabled),.nr-row button:active,.as-ops button:active,.lb-toolbar button:active{transform:scale(.96)}
+  /* 卡片与结果区入场：轻微上移 + 淡入，错开 40ms */
+  @keyframes riseIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  .card{animation:riseIn var(--dur-slow) var(--ease-out) both}
+  .card:nth-of-type(2){animation-delay:40ms}
+  .card:nth-of-type(3){animation-delay:80ms}
+  /* 全屏层：从中心 scale+fade 进入，退出更快（exit-faster-than-enter） */
+  #lightbox{opacity:0;transition:opacity var(--dur-base) var(--ease-out)}
+  #lightbox.show{opacity:1}
+  #lightbox.show #lightbox-img{animation:lbIn var(--dur-base) var(--ease-out) both}
+  @keyframes lbIn{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:scale(1)}}
+  /* 生成结果图片网格：逐个错开入场 */
+  .img-grid .imgwrap{animation:riseIn var(--dur-base) var(--ease-out) both}
+  .img-grid .imgwrap:nth-child(1){animation-delay:0ms}
+  .img-grid .imgwrap:nth-child(2){animation-delay:40ms}
+  .img-grid .imgwrap:nth-child(3){animation-delay:80ms}
+  .img-grid .imgwrap:nth-child(4){animation-delay:120ms}
+  /* 侧栏滑入用统一缓动 */
+  #asset-sidebar{transition:transform var(--dur-slow) var(--ease-out)}
+  /* 尊重用户减少动效偏好（技能 HIGH 级要求） */
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;
+      transition-duration:.01ms !important;scroll-behavior:auto !important}
+  }
 </style>
 </head>
 <body>
-<header>BMD小工具 <small>网页版 AI 工具 · 直连 ai-platform.xwfintech.com</small></header>
+<header>
+  <span class="logo"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></span>
+  <span class="brand">BMD 创意工具箱<small>网页版 AI 工具 · 图像创作 / 语音处理</small></span>
+  <span class="hbadge">内部使用 · 数据直连公司平台</span>
+</header>
 <div class="wrap">
 
-  <div class="banner">ℹ️ <span>网页版：浏览器直接打开即用，<b>密钥仅保存在你本机浏览器</b>，不会上传服务器；多人可同时使用，各自填自己的密钥。</span></div>
+  <div class="banner"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg> <span>网页版：浏览器直接打开即用，<b>密钥仅保存在你本机浏览器</b>，不会上传服务器；多人可同时使用，各自填自己的密钥。</span></div>
 
   <!-- 配置 -->
   <div class="card">
+    <div class="card-h"><span class="ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7h-3a2 2 0 0 1-2-2V2"/><path d="M9 18a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l4 4v10a2 2 0 0 1-2 2Z"/><path d="M12 12h.01"/></svg></span>连接配置<span class="sub">填写后点「保存」，密钥只留在你的浏览器</span></div>
     <div class="cfg">
       <div>
         <label>API 密钥（sk-...，仅存本机浏览器）</label>
@@ -104,18 +259,24 @@
   </div>
 
   <div class="tabs">
-    <div class="tab active">图像</div>
-    <div class="tab">语音转文字</div>
-    <div class="tab">语音合成</div>
+    <div class="tab active"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px;margin-right:6px"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>图像</div>
+    <div class="tab"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px;margin-right:6px"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>语音转文字</div>
+    <div class="tab"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px;margin-right:6px"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9 9 0 0 1 0 14"/></svg>语音合成</div>
   </div>
 
   <!-- 图像（文生图 / 参考图 / 多图合成） -->
   <div class="panel active">
     <div class="card">
-      <label class="f">提示词 <span id="img-mode-tag" style="color:var(--primary);font-size:12px">（当前模式：文生图）</span></label>
+      <div class="card-h"><span class="ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.2 5.1L20 10l-5.8 1.9L12 17l-2.2-5.1L4 10l5.8-1.9L12 3Z"/><path d="M19 17l.9 2.1L22 20l-2.1.9L19 23l-.9-2.1L16 20l2.1-.9L19 17Z"/></svg></span>图像创作<span class="sub" id="img-mode-tag">文生图模式</span></div>
+      <label class="f">提示词</label>
       <textarea id="img-prompt">一只戴帽子的猫，水彩风格</textarea>
-      <label class="f">上传参考图（可选，最多 10 张，可分多次追加选择）：不传 = 文生图；1 张 = 参考图编辑；多张 = 多图合成</label>
-      <input type="file" id="img-file" accept="image/*" multiple onchange="onImgPick()">
+      <label class="f">上传参考图（可选，最多 10 张）：不传 = 文生图；1 张 = 参考图编辑；多张 = 多图合成。</label>
+      <div id="paste-zone" onclick="document.getElementById('img-file').click()" title="点击选择图片，或直接 Ctrl+V 粘贴">
+        <div class="pz-main">点击此处选择图片，或直接 Ctrl+V 粘贴截图</div>
+        <div style="font-size:12px;margin-top:4px">支持多选 · 可在下方预览区删除 · 最多 10 张</div>
+        <div id="paste-preview"><span class="pz-empty">暂无粘贴的图片</span></div>
+      </div>
+      <input type="file" id="img-file" accept="image/*" multiple onchange="onImgPick()" style="display:none">
       <div class="prev" id="img-prev"></div>
       <div class="count" id="img-count"></div>
       <div class="grid2">
@@ -161,6 +322,16 @@
         </div>
       </div>
       <button class="go" id="img-btn" onclick="genImage()">生成图片</button>
+      <div class="name-rule">
+        <label class="f" style="margin:14px 0 5px">下载命名规则（生成后自动按顺序命名，可在每张图下方单独修改）</label>
+        <div class="nr-row">
+          <input type="text" id="name-prefix" value="A" placeholder="前缀，如 A">
+          <span class="nr-label">起始序号</span>
+          <input type="number" id="name-start" value="1" min="0" style="width:80px">
+          <button type="button" onclick="applyNames()">应用命名</button>
+        </div>
+        <div class="hint">例：前缀 A、起始 1 → 三张图依次命名 A1、A2、A3（扩展名自动按输出格式）</div>
+      </div>
       <div class="out" id="img-out">等待生成…</div>
     </div>
   </div>
@@ -168,6 +339,7 @@
   <!-- 语音转文字 -->
   <div class="panel">
     <div class="card">
+      <div class="card-h"><span class="ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg></span>语音转文字<span class="sub">credit-asr 模型 · 中文准确快速</span></div>
       <label class="f">音频文件（支持 wav / mp3；其他格式请先转换；文件过大易超时）</label>
       <input type="file" id="asr-file" accept=".wav,.mp3,audio/wav,audio/mpeg">
       <label class="f">热词提示（选填，逗号分隔：人名/产品名/行业术语，可减少错字）</label>
@@ -181,15 +353,46 @@
   <!-- 语音合成 -->
   <div class="panel">
     <div class="card">
+      <div class="card-h"><span class="ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9 9 0 0 1 0 14"/></svg></span>语音合成<span class="sub">IndexTTS-1.5 · 可选音色</span></div>
       <label class="f">要合成的文字</label>
       <textarea id="tts-input">你好，这是语音合成测试。</textarea>
       <label class="f">模型</label>
       <select id="tts-model"><option>IndexTTS-1.5</option></select>
+      <label class="f">音色（选填，留空用平台默认；如 female-01）</label>
+      <input type="text" id="tts-voice" placeholder="留空即使用平台默认音色">
       <button class="go" id="tts-btn" onclick="tts()">合成语音</button>
       <div class="out" id="tts-out">点击合成后在此播放</div>
     </div>
   </div>
 
+</div>
+
+<!-- 资产侧栏 -->
+<button id="asset-toggle" onclick="toggleSidebar()" title="资产库（暂存生成的图片）">资产<span id="asset-badge">0</span></button>
+<aside id="asset-sidebar">
+  <div class="as-head">
+    <span class="as-title">资产库 <small id="asset-count">0 张</small></span>
+    <span>
+      <button class="danger" onclick="clearAssets()">清空</button>
+      <button onclick="toggleSidebar()">关闭 ×</button>
+    </span>
+  </div>
+  <div class="as-hint">生成的图片暂存于本机浏览器（最多 60 张），刷新后仍可用。点击缩略图可全屏查看，也可复用为参考图。</div>
+  <div id="asset-list"></div>
+</aside>
+
+<!-- 全屏预览层 -->
+<div id="lightbox" onclick="if(event.target===this)closeLightbox()">
+  <button id="lb-close" onclick="closeLightbox()" title="关闭">×</button>
+  <button id="lb-prev" class="lb-nav" onclick="lbPrev()" title="上一张">‹</button>
+  <img id="lightbox-img" src="" alt="预览图" onclick="event.stopPropagation()">
+  <button id="lb-next" class="lb-nav" onclick="lbNext()" title="下一张">›</button>
+  <div class="lb-toolbar" onclick="event.stopPropagation()">
+    <span id="lb-counter"></span>
+    <button onclick="lbSaveAsset()">存入资产</button>
+    <a id="lb-download" href="#" download="image.png">下载</a>
+    <button onclick="closeLightbox()">关闭</button>
+  </div>
 </div>
 
 <script>
@@ -206,26 +409,68 @@ function pwHeader(){
 // ---- 多图选择 / 预览 / 删除 ----
 let imgFiles=[];
 let imgUrls=[];
+function addImgFiles(incoming, opts){
+  opts=opts||{};
+  let added=0;
+  for(const f of (incoming||[])){
+    if(imgFiles.length>=10) break;
+    // 粘贴的图片没有稳定 lastModified，统一按「名称+大小」去重，避免重复粘贴同一张
+    const t=opts.pasted ? 0 : f.lastModified;
+    const dup=imgFiles.some(x=>x.name===f.name && x.size===f.size &&
+                              (opts.pasted ? true : x.lastModified===t));
+    if(!dup){ imgFiles.push(f); added++; }
+  }
+  renderPreviews();
+  return added;
+}
 function onImgPick(){
   const incoming=[...$("img-file").files];
   $("img-file").value="";
-  for(const f of incoming){
-    if(imgFiles.length>=10) break;
-    const dup=imgFiles.some(x=>x.name===f.name && x.size===f.size && x.lastModified===f.lastModified);
-    if(!dup) imgFiles.push(f);
+  addImgFiles(incoming);
+}
+// Ctrl+V 粘贴剪贴板里的图片（截图/复制的图片）作为参考图
+function handlePaste(e){
+  const cd=e.clipboardData || (window.event&&window.event.clipboardData);
+  if(!cd) return;
+  const items=[...(cd.items||[])];
+  const files=items.filter(it=>it.kind==="file" && (it.type||"").startsWith("image/"))
+                   .map(it=>it.getAsFile()).filter(Boolean);
+  // 部分浏览器只给 files 不给 items
+  if(!files.length && cd.files){
+    for(const f of cd.files){ if((f.type||"").startsWith("image/")) files.push(f); }
   }
-  renderPreviews();
+  if(!files.length) return;
+  const added=addImgFiles(files, {pasted:true});
+  if(added>0){
+    e.preventDefault && e.preventDefault();
+    // 切回图像面板，让用户立刻看到粘贴结果
+    document.querySelectorAll(".tab")[0].click();
+  }
+}
+document.addEventListener("paste", handlePaste);
+let pasteUrls=[];
+function renderPastePreview(){
+  const box=$("paste-preview");
+  if(!box) return;
+  pasteUrls.forEach(u=>URL.revokeObjectURL(u)); pasteUrls=[];
+  if(!imgFiles.length){ box.innerHTML='<span class="pz-empty">暂无粘贴的图片</span>'; return; }
+  box.innerHTML='<span class="pz-empty" style="width:100%;text-align:center">已粘贴 '+imgFiles.length+' 张（可点右下 × 移除）</span>'+
+    imgFiles.map((f,i)=>{
+      const u=URL.createObjectURL(f); pasteUrls.push(u);
+      return `<div class="pz-thumb"><img src="${u}" title="${f.name}"><span class="pz-rm" title="移除" onclick="event.stopPropagation();removeImg(${i})">×</span></div>`;
+    }).join("");
 }
 function renderPreviews(){
   imgUrls.forEach(u=>URL.revokeObjectURL(u)); imgUrls=[];
   const box=$("img-prev");
-  if(!imgFiles.length){ box.innerHTML=""; $("img-count").textContent=""; updMode(); return; }
+  if(!imgFiles.length){ box.innerHTML=""; $("img-count").textContent=""; updMode(); renderPastePreview(); return; }
   box.innerHTML=imgFiles.map((f,i)=>{
     const u=URL.createObjectURL(f); imgUrls.push(u);
     return `<div class="thumb"><img src="${u}"><span class="rm" title="移除" onclick="removeImg(${i})">×</span></div>`;
   }).join("");
   $("img-count").innerHTML=`已选 ${imgFiles.length}/10 张 · <a href="javascript:void(0)" style="color:var(--primary)" onclick="clearImgs()">清空全部</a>`;
   updMode();
+  renderPastePreview();
 }
 function removeImg(i){ imgFiles.splice(i,1); renderPreviews(); }
 function clearImgs(){ imgFiles=[]; renderPreviews(); }
@@ -366,14 +611,166 @@ async function call(path, form, isBlob, timeoutMs){
   if(!r.ok) throw new Error(JSON.stringify(j));
   return j;
 }
+// ---- 全屏预览 ----
+let lbList=[], lbIndex=0;
+function openLightbox(list, i, ext){
+  lbList = list||[]; lbIndex = i||0; lbExt = ext||"png";
+  lbRender();
+  $("lightbox").classList.add("show");
+  document.body.style.overflow="hidden";
+}
+function closeLightbox(){
+  $("lightbox").classList.remove("show");
+  $("lightbox").style.display="none";
+  document.body.style.overflow="";
+}
+function lbRender(){
+  const lb=$("lightbox"), img=$("lightbox-img");
+  if(!lbList.length) return;
+  img.src=lbList[lbIndex];
+  lb.classList.add("show"); lb.style.display="flex";
+  $("lb-counter").textContent=(lbIndex+1)+" / "+lbList.length;
+  $("lb-download").href=lbList[lbIndex];
+  $("lb-download").download=(typeof imgNames!=="undefined" && imgNames[lbIndex])||("image_"+(lbIndex+1)+"."+lbExt);
+  $("lb-prev").style.display=lbList.length>1?"block":"none";
+  $("lb-next").style.display=lbList.length>1?"block":"none";
+}
+function lbNext(){ if(lbList.length){ lbIndex=(lbIndex+1)%lbList.length; lbRender(); } }
+function lbPrev(){ if(lbList.length){ lbIndex=(lbIndex-1+lbList.length)%lbList.length; lbRender(); } }
+document.addEventListener("keydown",e=>{
+  if(!$("lightbox").classList.contains("show")) return;
+  if(e.key==="Escape") closeLightbox();
+  else if(e.key==="ArrowRight") lbNext();
+  else if(e.key==="ArrowLeft") lbPrev();
+});
+let lbExt="png";
+function lbSaveAsset(){ if(lbList.length) addAsset(lbList[lbIndex], lbExt); }
+
+// ---- 资产侧栏：暂存生成的图片（仅存本机浏览器） ----
+const ASSET_KEY="bmd_assets", ASSET_MAX=60;
+let assets=[];
+function loadAssets(){
+  try{ const raw=localStorage.getItem(ASSET_KEY); const j=raw?JSON.parse(raw):[]; assets=Array.isArray(j)?j.slice(0,ASSET_MAX):[]; }
+  catch(_){ assets=[]; }
+  renderAssets();
+}
+function saveAssets(){
+  try{ localStorage.setItem(ASSET_KEY, JSON.stringify(assets)); return true; }
+  catch(_){ return false; } // 存储写满时仍保留内存中的资产，刷新会丢失
+}
+function addAsset(url, ext, name){
+  if(!url) return;
+  if(assets.some(a=>a.url===url)) return;
+  assets.unshift({id:"a"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
+                  url, ext:ext||"png", name:name||"", ts:Date.now()});
+  if(assets.length>ASSET_MAX) assets.length=ASSET_MAX;
+  saveAssets();
+  renderAssets();
+}
+function removeAsset(id){
+  assets=assets.filter(a=>a.id!==id);
+  saveAssets(); renderAssets();
+}
+function clearAssets(){
+  if(assets.length && !confirm("确定清空全部资产？该操作不可撤销。")) return;
+  assets=[];
+  saveAssets(); renderAssets();
+}
+function renderAssets(){
+  const box=$("asset-list");
+  if(!box) return;
+  $("asset-badge").textContent=assets.length;
+  $("asset-count").textContent=assets.length+" 张";
+  if(!assets.length){ box.innerHTML='<div class="as-empty">资产库还是空的<br>生成图片后点「存入资产」即可收藏</div>'; return; }
+  box.innerHTML=assets.map((a,i)=>{
+    const idx=assets.indexOf(a);
+    return `<div class="as-item">`+
+      `<img src="${a.url}" title="点击查看大图" onclick="viewAsset('${a.id}')">`+
+      `<div class="as-ops">`+
+        `<button onclick="viewAsset('${a.id}')">查看</button>`+
+        `<button onclick="reuseAsset('${a.id}')">用作参考图</button>`+
+        `<a href="${a.url}" download="${a.name||("asset_"+(i+1)+"."+(a.ext||"png"))}">下载</a>`+
+        `<button class="del" onclick="removeAsset('${a.id}')">删除</button>`+
+      `</div></div>`;
+  }).join("");
+}
+function viewAsset(id){
+  const i=assets.findIndex(a=>a.id===id);
+  if(i<0) return;
+  openLightbox(assets.map(a=>a.url), i, assets[i].ext);
+}
+function toggleSidebar(){
+  const el=$("asset-sidebar");
+  el.classList.toggle("open");
+  if(el.classList.contains("open")) renderAssets();
+}
+async function reuseAsset(id){
+  const a=assets.find(x=>x.id===id);
+  if(!a) return;
+  try{
+    const blob=await fetch(a.url).then(r=>r.blob());
+    const file=new File([blob], "asset_"+Date.now()+"."+(a.ext||"png"), {type:blob.type||"image/png"});
+    imgFiles.push(file);
+    renderPreviews();
+    toggleSidebar();
+    document.querySelectorAll(".tab")[0].click(); // 切回图像面板
+  }catch(e){ alert("复用资产失败："+e.message); }
+}
+
+// ---- 下载命名规则 ----
+let imgNames=[];
+function buildNames(n, ext){
+  const p=($("name-prefix").value||"").trim();
+  const s=parseInt($("name-start").value,10);
+  const start=isNaN(s)?1:s;
+  return Array.from({length:n},(_,i)=>{
+    let base=(p||"image")+(start+i);
+    return base+"."+ext;
+  });
+}
+function applyNames(){
+  if(!window.__imgs || !window.__imgs.length) return;
+  imgNames=buildNames(window.__imgs.length, window.__imgExt||"png");
+  syncNames();
+}
+function syncNames(){
+  window.__imgs.forEach((u,i)=>{
+    const a=document.querySelector('#img-out a.dl[data-idx="'+i+'"]');
+    if(a) a.setAttribute("download", imgNames[i]||("image_"+(i+1)));
+    const inp=$("fname-"+i);
+    if(inp && inp.value!==imgNames[i]) inp.value=imgNames[i];
+  });
+}
+function updName(i){
+  const inp=$("fname-"+i);
+  if(!inp) return;
+  imgNames[i]=inp.value.trim()||("image_"+(i+1));
+  const a=document.querySelector('#img-out a.dl[data-idx="'+i+'"]');
+  if(a) a.setAttribute("download", imgNames[i]);
+}
+
 function renderImgs(outId,images,meta,ext){
   ext = ext || "png";
   const arr = images||[];
   if(!arr.length){ showOk(outId, "无图返回" + (meta?`<div class="meta">${meta}</div>`:"")); return; }
-  const grid = arr.map((u,i)=>`<div class="imgwrap"><img class="result" src="${u}"><br><a class="dl" href="${u}" download="img_${i+1}.${ext}">下载图${i+1}</a></div>`).join("");
-  const count = `<div class="img-count">共 ${arr.length} 张</div>`;
+  window.__imgs=arr; window.__imgExt=ext;
+  imgNames=buildNames(arr.length, ext);
+  const grid = arr.map((u,i)=>`<div class="imgwrap"><img class="result" src="${u}" onclick="openLightbox(window.__imgs,${i},'${ext}')" title="点击查看大图"><br>`+
+    `<input type="text" class="fname-input" id="fname-${i}" value="${imgNames[i]}" oninput="updName(${i})" title="修改后下载即使用此文件名"><br>`+
+    `<a class="dl" href="${u}" download="${imgNames[i]}" data-idx="${i}">下载</a> · `+
+    `<a class="dl" href="javascript:void(0)" onclick="addAsset(window.__imgs[${i}],'${ext}',imgNames[${i}])">存入资产</a></div>`).join("");
+  const count = `<div class="img-count">共 ${arr.length} 张 · <span style="font-weight:400;color:var(--muted)">点击图片可全屏查看，文件名可改</span></div>`;
   showOk(outId, count + `<div class="img-grid">${grid}</div>` + (meta?`<div class="meta">${meta}</div>`:""));
 }
+// 暴露到全局，便于自动化测试驱动
+window.openLightbox=openLightbox; window.closeLightbox=closeLightbox;
+window.lbNext=lbNext; window.lbPrev=lbPrev; window.renderImgs=renderImgs;
+window.addAsset=addAsset; window.removeAsset=removeAsset; window.clearAssets=clearAssets;
+window.viewAsset=viewAsset; window.reuseAsset=reuseAsset; window.toggleSidebar=toggleSidebar;
+window.lbSaveAsset=lbSaveAsset; window.handlePaste=handlePaste;
+window.applyNames=applyNames; window.updName=updName;
+Object.defineProperty(window,"imgFiles",{get:function(){return imgFiles;}});
+Object.defineProperty(window,"imgNames",{get:function(){return imgNames;}});
 
 // ---- 图像：文生图 / 参考图 / 多图合成 ----
 async function genImage(){
@@ -395,7 +792,7 @@ async function genImage(){
   try{
     const j=await call("/xwf/image/generate",f,false,300000);
     stopBusy();
-    const meta = (j.model||"") + (j.count?` · 共 ${j.count} 张`:"") + (j.ref_count?` · 参考图 x ${j.ref_count}`:"") + (bg==="transparent"&&$("img-fmt").value==="png"&&fmt==="png"?" · 透明背景已用 png":"");
+    const meta = (j.model||"") + (j.count?` · 共 ${j.count} 张`:"") + (j.ref_count?` · 参考图 x ${j.ref_count}`:"") + (bg==="transparent"&&$("img-fmt").value==="png"&&fmt==="png"?" · 透明背景已用 png":"") + (j.partial?` · 注意：有 ${j.failed||1} 张生成失败，已保留成功图片`:"");
     renderImgs("img-out",j.images,meta,fmt||"png");
   }catch(e){ stopBusy(); show("img-out","错误: "+fmtErr(e)); }
   finally{ btn.disabled=false; }
@@ -432,6 +829,7 @@ async function asr(){
 async function tts(){
   const btn=$("tts-btn"); btn.disabled=true;
   const f=new FormData(); f.append("input",$("tts-input").value); f.append("model",$("tts-model").value);
+  const voice=$("tts-voice").value.trim(); if(voice) f.append("voice",voice);
   busy("tts-out","合成中");
   try{
     const b=await call("/xwf/audio/tts",f,true,180000);
@@ -453,6 +851,9 @@ document.querySelectorAll(".tab").forEach((t,i)=>{
 });
 
 loadCfg();
+loadAssets();
+// 暴露给自动化测试：用 getter 保证始终指向最新的 assets 数组
+Object.defineProperty(window,"assets",{get:function(){return assets;}});
 </script>
 </body>
 </html>
