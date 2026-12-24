@@ -58,6 +58,58 @@ function makeDom() {
   await w.call('/xwf/audio/transcribe', af, false, 5000);
   ok(seen.url === 'https://ai-platform.xwfintech.com/v1/audio/transcriptions', '直连 ASR 发往平台 transcriptions');
 
+  console.log('== 数量 n=4：平台忽略 n 只回 1 张时自动补跑 ==');
+  {
+    let ns = [];
+    w.fetch = async (url, opts) => {
+      if (String(url).includes('/images/generations')) {
+        const body = JSON.parse(opts.body || '{}');
+        ns.push(body.n);
+        return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ data: [{ b64_json: 'QUJD' }] }) };
+      }
+      return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({}) };
+    };
+    const f4 = new w.FormData();
+    f4.append('prompt', '一只猫'); f4.append('size', '1024x1024'); f4.append('n', '4');
+    const j4 = await w.call('/xwf/image/generate', f4, false, 5000);
+    ok(ns[0] === 4 || ns[0] === '4', '首次请求带上 n=4，实际=' + ns[0]);
+    ok(j4.images.length === 4 && j4.count === 4, '最终补齐 4 张（平台只回 1 张时自动补跑），实际=' + j4.images.length);
+    ok(ns.length === 4, '共发 1 次批量 + 3 次补跑，实际次数=' + ns.length);
+    ok(!j4.partial, '全部成功时不标 partial');
+  }
+
+  console.log('== 数量 n=4：平台原样返回 4 张时不重复请求 ==');
+  {
+    let calls = 0;
+    w.fetch = async (url, opts) => {
+      calls++;
+      const want = JSON.parse(opts.body || '{}').n;
+      const data = Array.from({ length: want > 1 ? want : 1 }, () => ({ b64_json: 'QUJD' }));
+      return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ data }) };
+    };
+    const f4 = new w.FormData();
+    f4.append('prompt', '一只猫'); f4.append('size', '1024x1024'); f4.append('n', '4');
+    const j4 = await w.call('/xwf/image/generate', f4, false, 5000);
+    ok(j4.images.length === 4, '平台支持 n 时一次拿满 4 张');
+    ok(calls === 1, '不额外补跑，实际请求次数=' + calls);
+  }
+
+  console.log('== 数量 n=4：一次批量失败时降级逐张重试 ==');
+  {
+    let calls = 0;
+    w.fetch = async (url, opts) => {
+      calls++;
+      const want = JSON.parse(opts.body || '{}').n;
+      if (want > 1) return { ok: false, status: 400, json: async () => ({ error: { message: 'n must be 1' } }) };
+      return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ data: [{ b64_json: 'QUJD' }] }) };
+    };
+    const f4 = new w.FormData();
+    f4.append('prompt', '一只猫'); f4.append('size', '1024x1024'); f4.append('n', '4');
+    const j4 = await w.call('/xwf/image/generate', f4, false, 5000);
+    ok(j4.images.length === 4, '批量被拒后逐张仍拿到 4 张');
+    ok(calls === 5, '1 次批量失败 + 4 次单张，实际=' + calls);
+  }
+
   console.log('== 连接测试直连平台 ==');
   let tested = null;
   w.fetch = async (url, opts) => { tested = { url, opts }; return { ok: true, status: 200 }; };
