@@ -59,6 +59,10 @@
   .cfg button.ghost{background:var(--primary-soft);color:var(--primary)}
   .cfg button.ghost:hover{background:#dfe7ff}
   .status{font-size:12px;margin-top:10px}
+  .cfg-mode{margin-top:10px;padding-top:10px;border-top:1px dashed var(--border)}
+  .cfg-mode .cm-label{font-size:13px;color:var(--text);display:flex;align-items:center;gap:6px;cursor:pointer}
+  .cfg-mode .cm-label input{width:auto}
+  .cfg-mode .hint{display:block;margin-top:4px;margin-left:22px}
   .banner{display:flex;align-items:flex-start;gap:9px;background:linear-gradient(95deg,#eef4ff,#f5f8ff);border:1px solid #c7d6ff;
     border-left:4px solid var(--primary);color:#1e3a8a;border-radius:var(--radius-sm);padding:12px 15px;
     margin-bottom:16px;font-size:13px;line-height:1.55;box-shadow:var(--shadow)}
@@ -265,6 +269,10 @@
       </div>
       <button onclick="saveCfg()">保存</button>
       <button class="ghost" onclick="testConn()">连接测试</button>
+    </div>
+    <div class="cfg-mode">
+      <label class="cm-label"><input type="checkbox" id="direct-mode" onchange="onDirectToggle()"> 浏览器直连公司平台（不经 Render 服务器）</label>
+      <span class="hint">Render 机房 IP 被平台 WAF 拦截时勾选此项：请求由你的浏览器直接发出，更稳定。</span>
     </div>
     <div class="status" id="cfg-status"><span class="dot" style="background:#9ca3af"></span>未保存 / 未连接</div>
   </div>
@@ -596,11 +604,20 @@ function fmtErr(e){
 }
 
 // ---- 配置（网页版：仅存本机浏览器，不上传服务器） ----
+const PLATFORM_DIRECT="https://ai-platform.xwfintech.com/v1";
+let directMode=false;
 function loadCfg(){
   $("key").value = localStorage.getItem("xwf_key") || "";
   $("pw").value  = localStorage.getItem("xwf_pw")  || "";
+  directMode = localStorage.getItem("xwf_direct") === "1";
+  const cb=$("direct-mode"); if(cb) cb.checked=directMode;
   renderSizes("img-sizes");
   updRatio("img-size","img-ratio");
+}
+function onDirectToggle(){
+  directMode = !!($("direct-mode") && $("direct-mode").checked);
+  localStorage.setItem("xwf_direct", directMode ? "1" : "0");
+  setStatus(true, directMode ? "已切换为浏览器直连模式（请求由本机直接发往平台）" : "已切换为服务器代理模式");
 }
 // 网页版 API 与页面同源，无需拼接地址
 function reqUrl(path){ return path; }
@@ -619,6 +636,14 @@ async function testConn(){
   if(!key){ setStatus(false, "未填写 API 密钥——请先填入你的 sk- 密钥再测试"); return; }
   if(/[^\x21-\x7e]/.test(key)){ setStatus(false, "API 密钥含非英文字符（中文/全角符号/空格），请重新复制纯英文数字的 sk- 密钥"); return; }
   try{
+    if(directMode){
+      const r=await fetch(PLATFORM_DIRECT+"/models",{cache:"no-store",headers:{"Authorization":"Bearer "+key}});
+      if(r.status===401){ setStatus(false, "API 密钥无效或已过期——请重新从公司平台复制 sk- 密钥"); return; }
+      if(r.status===403){ setStatus(false, "本机访问平台被 WAF 拦截（403），请检查网络环境或稍后重试"); return; }
+      if(!r.ok){ setStatus(false, "连接失败：HTTP "+r.status); return; }
+      setStatus(true, "已连接 · 浏览器直连平台，API 密钥验证通过");
+      return;
+    }
     const form=new FormData(); form.append("api_key", key);
     const r = await fetch("/xwf/verify", {method:"POST", body:form, cache:"no-store", headers: pwHeader()});
     const j = await r.json().catch(()=>({}));
@@ -648,6 +673,7 @@ function stopBusy(){ if(gTimer){clearInterval(gTimer);gTimer=null;} }
 
 // ---- 统一请求（带超时 + 访问口令头） ----
 async function call(path, form, isBlob, timeoutMs){
+  if(directMode) return await callDirect(path, form, isBlob, timeoutMs);
   const key  = $("key").value.trim();
   if(key) form.append("api_key", key);
   const headers = pwHeader();
@@ -667,6 +693,68 @@ async function call(path, form, isBlob, timeoutMs){
   }
   const ct = r.headers.get("content-type")||"";
   const j = ct.includes("application/json") ? await r.json() : {};
+  if(!r.ok) throw new Error(JSON.stringify(j));
+  return j;
+}
+
+// ---- 浏览器直连模式：绕过服务器，由本机直接请求公司平台 ----
+async function callDirect(path, form, isBlob, timeoutMs){
+  const key = ($("key").value||"").trim();
+  if(!key) throw new Error(JSON.stringify({error:"未填写 API 密钥：请先在顶部填写你的 sk- 密钥"}));
+  let url, body, headers={"Authorization":"Bearer "+key};
+  const g=(k,d)=>{ const v=form.get(k); return (v===null||v==="")?d:v; };
+  if(path==="/xwf/image/generate"){
+    const files=form.getAll("image").filter(Boolean);
+    if(files.length){
+      const fd=new FormData();
+      const fkey=files.length===1?"image":"image[]";
+      files.forEach(f=>fd.append(fkey,f));
+      fd.append("model","gpt-image-2");
+      fd.append("prompt",g("prompt",""));
+      fd.append("size",g("size","1024x1024"));
+      fd.append("n",String(g("n","1")));
+      fd.append("response_format","b64_json");
+      ["quality","background","output_format","input_fidelity"].forEach(k=>{ if(form.get(k)) fd.append(k, form.get(k)); });
+      url=PLATFORM_DIRECT+"/images/edits"; body=fd;
+    }else{
+      const obj={model:"gpt-image-2", prompt:g("prompt",""), size:g("size","1024x1024"), n:Number(g("n","1")), response_format:"b64_json"};
+      ["quality","background","output_format"].forEach(k=>{ if(form.get(k)) obj[k]=form.get(k); });
+      url=PLATFORM_DIRECT+"/images/generations"; body=JSON.stringify(obj);
+      headers["Content-Type"]="application/json";
+    }
+  }else if(path==="/xwf/audio/transcribe"){
+    const fd=new FormData();
+    const f=form.get("file"); if(f) fd.append("file", f);
+    fd.append("model", form.get("model")||"credit-asr");
+    if(form.get("prompt")) fd.append("prompt", form.get("prompt"));
+    url=PLATFORM_DIRECT+"/audio/transcriptions"; body=fd;
+  }else if(path==="/xwf/audio/tts"){
+    const obj={model:form.get("model")||"IndexTTS-1.5", input:form.get("input")||""};
+    if(form.get("voice")) obj.voice=form.get("voice");
+    url=PLATFORM_DIRECT+"/audio/speech"; body=JSON.stringify(obj);
+    headers["Content-Type"]="application/json";
+  }else{
+    throw new Error(JSON.stringify({error:"不支持的直连接口："+path}));
+  }
+  const ctrl=new AbortController();
+  const timer=setTimeout(()=>ctrl.abort(), timeoutMs||300000);
+  let r;
+  try{ r=await fetch(url,{method:"POST", body, headers, signal:ctrl.signal}); }
+  finally{ clearTimeout(timer); }
+  if(isBlob){
+    if(!r.ok){ let msg="HTTP "+r.status; try{ msg=JSON.stringify(await r.json()); }catch(_){} throw new Error(msg); }
+    return await r.blob();
+  }
+  if(path==="/xwf/image/generate"){
+    if(!r.ok){ let msg="HTTP "+r.status; try{ msg=JSON.stringify(await r.json()); }catch(_){} throw new Error(msg); }
+    const j=await r.json();
+    const arr=(j.data||[]).map(it=> it.b64_json ? ("data:image/png;base64,"+it.b64_json) : (it.url||"")).filter(Boolean);
+    return {images:arr, model:"gpt-image-2", count:arr.length,
+            ref_count:form.getAll("image").filter(Boolean).length,
+            from_reference:form.getAll("image").filter(Boolean).length>0};
+  }
+  const ct=r.headers.get("content-type")||"";
+  const j=ct.includes("application/json")?await r.json():{};
   if(!r.ok) throw new Error(JSON.stringify(j));
   return j;
 }
@@ -831,6 +919,8 @@ window.viewAsset=viewAsset; window.reuseAsset=reuseAsset; window.toggleSidebar=t
 window.lbSaveAsset=lbSaveAsset; window.handlePaste=handlePaste;
 window.applyNames=applyNames; window.updName=updName;
 window.setWbMode=setWbMode; window.sendToEdit=sendToEdit; window.genImage=genImage;
+window.onDirectToggle=onDirectToggle; window.callDirect=callDirect;
+Object.defineProperty(window,"directMode",{get:function(){return directMode;},set:function(v){directMode=!!v;}});
 Object.defineProperty(window,"wbMode",{get:function(){return wbMode;}});
 Object.defineProperty(window,"imgFiles",{get:function(){return imgFiles;}});
 Object.defineProperty(window,"imgNames",{get:function(){return imgNames;}});

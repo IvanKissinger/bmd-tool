@@ -7,7 +7,7 @@
     "test": "tests"
   },
   "scripts": {
-    "test": "node tests/lightbox.test.js && node tests/assets.test.js && node tests/paste.test.js && node tests/naming.test.js && node tests/pastezone.test.js && node tests/ui-a11y.test.js && node tests/workbench.test.js"
+    "test": "node tests/lightbox.test.js && node tests/assets.test.js && node tests/paste.test.js && node tests/naming.test.js && node tests/pastezone.test.js && node tests/ui-a11y.test.js && node tests/workbench.test.js && node tests/direct.test.js"
   },
   "keywords": [],
   "author": "",

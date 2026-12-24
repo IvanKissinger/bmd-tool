@@ -38,6 +38,9 @@ uvicorn app:app --host 0.0.0.0 --port 10000
 | `BMD_ACCESS_PASSWORD` | 空 | 访问口令；设置后所有 API 需带 `X-Access-Password` 头 |
 | `PORT` | `10000` | 监听端口（Render 等平台自动注入） |
 | `BMD_MAX_UPLOAD_MB` | `16` | 单个上传文件大小上限（MB），防止内存被占满 |
+| `BMD_UPSTREAM` | `https://ai-platform.xwfintech.com/v1` | 上游平台地址，可覆盖以切换部署环境 |
+
+> **WAF 说明**：Render 机房 IP 访问平台时会被腾讯云 WAF 拦截（403「您的请求已中断」）。页面顶部有「浏览器直连公司平台」开关，勾选后请求由你的浏览器直接发往平台，不经过 Render，可绕过此拦截；若主界面仍走服务器代理，可在该模式下使用。
 
 ## 测试
 
