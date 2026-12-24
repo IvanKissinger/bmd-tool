@@ -68,6 +68,17 @@ def resolve_key(request: Request, form_key: str = ""):
     return ""
 
 
+def key_is_ascii(key: str) -> bool:
+    """密钥会放进 HTTP 头（Bearer），只能含 ASCII 可见字符；含中文/全角符号会导致编码错误。"""
+    return bool(key) and all(32 <= ord(c) < 127 for c in key)
+
+
+def bad_key_response():
+    return JSONResponse(status_code=400, content={
+        "error": "API 密钥格式不正确：其中含有非英文字符（中文、全角符号或全角空格）。请重新复制 sk- 密钥，确保只含英文、数字和常见符号后再试。"
+    })
+
+
 def parse_images(payload: dict):
     """解析平台返回的图片：优先 b64_json 转 data URI；兼容平台忽略格式参数时回落的 url。"""
     out = []
@@ -208,6 +219,8 @@ async def image_generate(
     key = resolve_key(request, api_key)
     if not key:
         return no_key_response()
+    if not key_is_ascii(key):
+        return bad_key_response()
     n = max(1, min(int(n), 4))
     imgs = []
     for f in (image or []):
@@ -272,6 +285,8 @@ async def image_edit(
     key = resolve_key(request, api_key)
     if not key:
         return no_key_response()
+    if not key_is_ascii(key):
+        return bad_key_response()
     raw, err = await read_upload(image)
     if err:
         return err
@@ -300,6 +315,8 @@ async def audio_transcribe(
     key = resolve_key(request, api_key)
     if not key:
         return no_key_response()
+    if not key_is_ascii(key):
+        return bad_key_response()
     raw, err = await read_upload(file)
     if err:
         return err
@@ -329,6 +346,8 @@ async def audio_tts(
     key = resolve_key(request, api_key)
     if not key:
         return no_key_response()
+    if not key_is_ascii(key):
+        return bad_key_response()
     body = {"model": model, "input": input}
     if voice:
         body["voice"] = voice
