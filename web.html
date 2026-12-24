@@ -53,7 +53,6 @@
   .cfg label{font-size:12px;color:var(--muted);display:block;margin-bottom:4px}
   .cfg-acts{display:flex;gap:8px;align-items:end}
   .cfg-acts button{flex:1}
-  #pw-field{display:none}
   .cfg input{width:100%;padding:8px 10px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);font-size:13px;
     transition:border-color var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out)}
   .cfg button{padding:9px 18px;border:0;border-radius:var(--radius-sm);background:var(--primary);color:#fff;font-size:13px;
@@ -262,7 +261,7 @@
         <label for="key">API 密钥（sk-...，仅存本机浏览器）</label>
         <input id="key" type="password" placeholder="粘贴你的 sk- 密钥">
       </div>
-      <div id="pw-field">
+      <div id="pw-field" style="display:none">
         <label for="pw">访问口令（管理员提供）</label>
         <input id="pw" type="password" autocomplete="current-password" placeholder="输入访问口令">
       </div>
@@ -625,7 +624,7 @@ function renderAuth(){
     if(el) el.style.display="none";
     return;
   }
-  if(field) field.style.display="";
+  if(field) field.style.display="block";
   if(el) el.style.display="block";
   if(authState.authed){
     if(pw){ pw.value=""; pw.placeholder="已通过（30 天内免输）"; }

@@ -49,6 +49,10 @@ function makeDom() {
   await w.loadAuthStatus();
   await tick2();
 
+  console.log('== 口令栏必须真的可见（防止被 CSS display:none 压住） ==');
+  ok(!/#pw-field\s*\{[^}]*display\s*:\s*none/.test(html), 'CSS 里没有会覆盖内联样式的 #pw-field{display:none} 规则');
+  ok(d.getElementById('pw-field').style.display === 'block', '显示时内联样式明确为 block');
+
   console.log('== 口令与密钥并排，不再整页登录墙 ==');
   ok(!!d.querySelector('.cfg #key'), 'API 密钥输入框在连接配置内');
   ok(!!d.querySelector('.cfg #pw-field #pw'), '访问口令输入框也在连接配置内');
