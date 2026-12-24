@@ -22,7 +22,7 @@ from fastapi import FastAPI, Form, UploadFile, File, Request
 from fastapi.responses import HTMLResponse, Response, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
-BASE = "https://ai-platform.xwfintech.com/v1"
+BASE = os.environ.get("BMD_UPSTREAM", "https://ai-platform.xwfintech.com/v1").rstrip("/")
 PORT = int(os.environ.get("PORT", "10000"))
 ACCESS_PASSWORD = os.environ.get("BMD_ACCESS_PASSWORD", "").strip()
 # 单文件上传上限（默认 16MB，可用 BMD_MAX_UPLOAD_MB 调整），防止超大文件把内存打爆
