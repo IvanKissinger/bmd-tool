@@ -338,8 +338,8 @@
           </select>
           <label class="f">参考图关联性（仅参考图模式生效）</label>
           <select id="img-fidelity">
+            <option value="high" selected>高 · 忠实参考图（保留人脸/细节）</option>
             <option value="low">低 · 自由发挥</option>
-            <option value="high">高 · 忠实参考图（保留人脸/细节）</option>
           </select>
         </div>
       </div>
@@ -506,7 +506,12 @@ function setWbMode(m){
   // 离开当前模式前保存该模式下的提示词，避免互相覆盖
   const cur=$("img-prompt"); if(cur) wbPrompts[wbMode]=cur.value;
   wbMode=m;
-  const p=$("img-prompt"); if(p) p.value=wbPrompts[m] || "";
+  const p=$("img-prompt"); if(p){
+    p.value=wbPrompts[m] || "";
+    p.placeholder = m==="edit"
+      ? "描述要怎么改参考图，例如：把背景换成海边、把帽子换成红色、保留人物只换衣服"
+      : "描述你想生成的画面，例如：一只戴帽子的猫，水彩风格";
+  }
   const label=$("wb-prompt-label");
   if(label) label.textContent = m==="edit" ? "编辑指令（描述要怎么改）" : "提示词";
   const ref=$("wb-ref"); if(ref) ref.style.display = m==="edit" ? "block" : "none";
@@ -861,6 +866,12 @@ async function genImage(){
   const refs = wbMode==="edit" ? imgFiles : [];
   if(wbMode==="edit" && refs.length===0){
     show("img-out","参考图编辑需要至少 1 张参考图：请在上方点击/粘贴参考图，或从文生图结果点「继续编辑」把成品送进来。");
+    return;
+  }
+  if(!($("img-prompt").value||"").trim()){
+    show("img-out", wbMode==="edit"
+      ? "请先填写编辑指令（说明要怎么改参考图），再点「开始编辑」。"
+      : "请先填写提示词，再点「生成图片」。");
     return;
   }
   const btn=$("img-btn"); btn.disabled=true;
