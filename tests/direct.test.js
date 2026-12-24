@@ -1,4 +1,4 @@
-// 浏览器直连模式 DOM 测试
+// 始终直连模式 DOM 测试：页面不再有开关，所有请求默认直连公司平台
 const fs = require('fs');
 const path = require('path');
 const { JSDOM } = require('jsdom');
@@ -9,7 +9,6 @@ function ok(cond, name) {
   if (cond) { passed++; console.log('  PASS', name); }
   else { failed++; console.log('  FAIL', name); }
 }
-const tick = () => new Promise(r => setTimeout(r, 0));
 
 function makeDom() {
   const dom = new JSDOM(html, { url: 'http://localhost/', runScripts: 'outside-only' });
@@ -26,17 +25,13 @@ function makeDom() {
   const dom = makeDom();
   const w = dom.window, d = w.document;
 
-  console.log('== 直连开关 ==');
-  ok(!!d.getElementById('direct-mode'), '存在「浏览器直连」开关');
-  ok(typeof w.onDirectToggle === 'function', '存在 onDirectToggle 函数');
-  ok(w.directMode === false, '默认是服务器代理模式');
+  console.log('== 不再有直连开关与口令 ==');
+  ok(!d.getElementById('direct-mode'), '已移除「浏览器直连」复选框');
+  ok(!d.getElementById('pw'), '已移除访问口令输入框');
+  ok(typeof w.onDirectToggle === 'undefined', '已移除 onDirectToggle');
+  ok(typeof w.directMode === 'undefined', '已移除 directMode 状态');
 
-  d.getElementById('direct-mode').checked = true;
-  w.onDirectToggle();
-  ok(w.directMode === true, '勾选后进入直连模式');
-  ok(w.localStorage.getItem('xwf_direct') === '1', '直连选择已持久化');
-
-  console.log('== 直连请求走平台域名并带 Bearer ==');
+  console.log('== 统一请求默认直连平台 ==');
   let seen = null;
   w.fetch = async (url, opts) => {
     seen = { url, opts };
@@ -44,26 +39,30 @@ function makeDom() {
   };
   d.getElementById('key').value = 'sk-direct123';
   const form = new w.FormData();
-  form.append('prompt', '一只猫');
-  form.append('size', '1024x1024');
-  form.append('n', '1');
-  const j = await w.callDirect('/xwf/image/generate', form, false, 5000);
-  ok(seen && seen.url === 'https://ai-platform.xwfintech.com/v1/images/generations', '直连请求发往平台 generations 接口，实际=' + (seen && seen.url));
-  ok(seen.opts.headers.Authorization === 'Bearer sk-direct123', '请求头带正确的 Bearer 密钥');
-  const sent = JSON.parse(seen.opts.body);
-  ok(sent.response_format === 'b64_json', '显式要求 b64_json');
+  form.append('prompt', '一只猫'); form.append('size', '1024x1024'); form.append('n', '1');
+  const j = await w.call('/xwf/image/generate', form, false, 5000);
+  ok(seen && seen.url === 'https://ai-platform.xwfintech.com/v1/images/generations', '统一 call() 直连平台 generations，实际=' + (seen && seen.url));
+  ok(seen.opts.headers.Authorization === 'Bearer sk-direct123', '请求头带 Bearer 密钥');
+  ok(JSON.parse(seen.opts.body).response_format === 'b64_json', '显式要求 b64_json');
   ok(j.images[0].startsWith('data:image/png;base64,') && j.count === 1, '返回解析为 data URI');
 
-  console.log('== 直连 TTS ==');
+  console.log('== 直连 TTS / ASR ==');
   w.fetch = async (url) => { seen = { url }; return { ok: true, status: 200, blob: async () => new w.Blob(['wav']) }; };
   const tf = new w.FormData(); tf.append('input', '你好'); tf.append('model', 'IndexTTS-1.5');
-  await w.callDirect('/xwf/audio/tts', tf, true, 5000);
-  ok(seen.url === 'https://ai-platform.xwfintech.com/v1/audio/speech', '直连 TTS 发往平台 speech 接口');
+  await w.call('/xwf/audio/tts', tf, true, 5000);
+  ok(seen.url === 'https://ai-platform.xwfintech.com/v1/audio/speech', '直连 TTS 发往平台 speech');
 
-  console.log('== 关闭直连回到代理模式 ==');
-  d.getElementById('direct-mode').checked = false;
-  w.onDirectToggle();
-  ok(w.directMode === false, '取消勾选后回到代理模式');
+  w.fetch = async (url) => { seen = { url }; return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ text: 'ok' }) }; };
+  const af = new w.FormData(); af.append('file', new w.File(['x'], 'a.wav', { type: 'audio/wav' })); af.append('model', 'credit-asr');
+  await w.call('/xwf/audio/transcribe', af, false, 5000);
+  ok(seen.url === 'https://ai-platform.xwfintech.com/v1/audio/transcriptions', '直连 ASR 发往平台 transcriptions');
+
+  console.log('== 连接测试直连平台 ==');
+  let tested = null;
+  w.fetch = async (url, opts) => { tested = { url, opts }; return { ok: true, status: 200 }; };
+  await w.testConn();
+  ok(tested && tested.url === 'https://ai-platform.xwfintech.com/v1/models', '连接测试请求平台 /models');
+  ok((d.getElementById('cfg-status').textContent || '').includes('已连接'), '连接测试显示已连接');
 
   console.log(`\n结果: ${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

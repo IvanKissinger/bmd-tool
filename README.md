@@ -4,8 +4,7 @@
 
 ## 特性
 
-- **密钥不落服务器**：每位同事在页面填自己的 `sk-` 密钥，仅随请求转发，服务器不存储。
-- **访问口令网关**：部署时设置口令后，所有 API 需带正确口令，防止公网被外人白嫖额度。
+- **密钥不落服务器**：每位同事在页面填自己的 `sk-` 密钥，只保存在本机浏览器；所有生成请求由**浏览器直连公司平台**，不经过服务器，服务器不接触密钥。
 - **图像**：文生图 / 1 张参考图编辑 / 多图合成；支持尺寸、质量、背景、输出格式、参考图关联性。
 - **语音**：`credit-asr` 转写（支持热词）、`IndexTTS-1.5` 合成（可选音色）。
 - **健壮性**：批量优先生成 + 失败逐个补跑 + 部分成功保留；上传大小限制；连接池上限；健康检查端点。
@@ -19,28 +18,26 @@
 
 ```bash
 python -m pip install -r requirements.txt
-# 可选：设置访问口令
-export BMD_ACCESS_PASSWORD=你的口令
 uvicorn app:app --host 0.0.0.0 --port 10000
 ```
 
-浏览器打开 `http://localhost:10000`。
+浏览器打开 `http://localhost:10000`，在页面顶部填入自己的 `sk-` 密钥即可（生成请求由浏览器直接发往公司平台）。
 
 ## 部署
 
-- **Render**：`render.yaml` 已配置免费套餐、Python 3.12、`healthCheckPath: /health`。在 Render 控制台填 `BMD_ACCESS_PASSWORD` 环境变量即可。
-- **Docker**：`docker build -t bmd-tool . && docker run -p 10000:10000 -e BMD_ACCESS_PASSWORD=... bmd-tool`。镜像以非 root 用户运行，并带 `HEALTHCHECK`。
+- **Render**：`render.yaml` 已配置免费套餐、Python 3.12、`healthCheckPath: /health`。
+- **Docker**：`docker build -t bmd-tool . && docker run -p 10000:10000 bmd-tool`。镜像以非 root 用户运行，并带 `HEALTHCHECK`。
 
-## 环境变量
+> 页面由 Render/Docker 托管，但**所有生成请求由使用者的浏览器直连 `ai-platform.xwfintech.com`**，不经过服务器。这样既避开了 Render 机房 IP 被平台 WAF 拦截（403）的问题，也保证密钥始终只在用户本机。
+
+## 环境变量（仅后端自带的 `/diag` 等诊断用，前端不依赖）
 
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `BMD_ACCESS_PASSWORD` | 空 | 访问口令；设置后所有 API 需带 `X-Access-Password` 头 |
+| `BMD_ACCESS_PASSWORD` | 空 | 访问口令（仅保护服务器端接口 `/xwf/*`；直连模式下前端不走这些接口） |
 | `PORT` | `10000` | 监听端口（Render 等平台自动注入） |
-| `BMD_MAX_UPLOAD_MB` | `16` | 单个上传文件大小上限（MB），防止内存被占满 |
-| `BMD_UPSTREAM` | `https://ai-platform.xwfintech.com/v1` | 上游平台地址，可覆盖以切换部署环境 |
-
-> **WAF 说明**：Render 机房 IP 访问平台时会被腾讯云 WAF 拦截（403「您的请求已中断」）。页面顶部有「浏览器直连公司平台」开关，勾选后请求由你的浏览器直接发往平台，不经过 Render，可绕过此拦截；若主界面仍走服务器代理，可在该模式下使用。
+| `BMD_MAX_UPLOAD_MB` | `16` | 服务器端接口的单文件上传上限（MB） |
+| `BMD_UPSTREAM` | `https://ai-platform.xwfintech.com/v1` | 服务端代理模式的上游平台地址 |
 
 ## 测试
 
