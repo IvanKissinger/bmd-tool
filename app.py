@@ -14,6 +14,8 @@ BMD小工具 —— 网页多用户版（部署到公网/内网服务器，同�
 import os
 import sys
 import json
+import hmac
+import hashlib
 import asyncio
 import pathlib
 
@@ -44,19 +46,65 @@ def html_path():
     return pathlib.Path(__file__).with_name("web.html")
 
 
-# ---- 访问口令网关：设置 BMD_ACCESS_PASSWORD 后，所有 API 必须带正确口令 ----
+# ---- 访问口令网关（设置 BMD_ACCESS_PASSWORD 后启用） ----
+# 两种通过方式：
+#   1) 请求头 X-Access-Password: <口令>（脚本 / API 调用）
+#   2) 登录后下发的 HttpOnly cookie（页面输入口令，点「进入」后持久有效）
+# 首页、静态配置、健康检查、登录接口保持开放，便于前端引导用户输入口令。
+COOKIE_NAME = "bmd_session"
+_OPEN_PATHS = ("/", "/health", "/diag", "/xwf/config", "/xwf/login")
+
+
+def _session_token() -> str:
+    """由口令派生会话令牌（不存明文口令），改口令后旧会话自动失效。"""
+    return hmac.new(ACCESS_PASSWORD.encode("utf-8"), b"bmd-tool-session-v1", hashlib.sha256).hexdigest()
+
+
+def _is_authed(request: Request) -> bool:
+    if not ACCESS_PASSWORD:
+        return True
+    hdr = request.headers.get("X-Access-Password", "")
+    if hdr and hmac.compare_digest(hdr, ACCESS_PASSWORD):
+        return True
+    ck = request.cookies.get(COOKIE_NAME, "")
+    if ck and hmac.compare_digest(ck, _session_token()):
+        return True
+    return False
+
+
 @app.middleware("http")
 async def access_gate(request: Request, call_next):
     if ACCESS_PASSWORD:
         path = request.url.path
-        # 首页与配置探测保持开放，便于前端知道"需要口令"并提示用户输入
-        if path not in ("/", "/xwf/config", "/health", "/diag"):
-            if request.headers.get("X-Access-Password", "") != ACCESS_PASSWORD:
-                return JSONResponse(
-                    status_code=401,
-                    content={"error": "访问口令不正确（请在页面顶部「访问口令」处填入管理员提供的口令）"},
-                )
+        if path not in _OPEN_PATHS and not _is_authed(request):
+            return JSONResponse(
+                status_code=401,
+                content={"error": "需要访问口令：请在页面顶部填入管理员提供的口令，点「进入」后再使用。"},
+            )
     return await call_next(request)
+
+
+@app.post("/xwf/login")
+async def login(request: Request, password: str = Form("")):
+    """校验访问口令并下发会话 cookie。"""
+    if not ACCESS_PASSWORD:
+        return {"ok": True, "access_protected": False}
+    if not hmac.compare_digest(password or "", ACCESS_PASSWORD):
+        return JSONResponse(status_code=401, content={"error": "访问口令不正确，请核对后重试。"})
+    resp = JSONResponse({"ok": True, "access_protected": True})
+    resp.set_cookie(
+        COOKIE_NAME, _session_token(),
+        max_age=60 * 60 * 24 * 30, httponly=True, samesite="lax", path="/",
+        secure=request.url.scheme == "https",
+    )
+    return resp
+
+
+@app.post("/xwf/logout")
+async def logout():
+    resp = JSONResponse({"ok": True})
+    resp.delete_cookie(COOKIE_NAME, path="/")
+    return resp
 
 
 def resolve_key(request: Request, form_key: str = ""):
@@ -171,17 +219,77 @@ async def diag():
     return info
 
 
+LOGIN_HTML = """<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BMD 创意工具箱 · 访问口令</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
+    font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+    background:radial-gradient(1200px 480px at 50% -160px,#dce7ff 0%,#f4f6fb 62%);color:#16202e}
+  .box{width:100%;max-width:380px;background:#fff;border:1px solid #e3e8f0;border-radius:14px;
+    box-shadow:0 10px 30px rgba(16,24,40,.1);padding:28px 26px;margin:16px}
+  .brand{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+  .brand .logo{width:34px;height:34px;border-radius:10px;background:#eef2ff;color:#2f6bff;
+    display:flex;align-items:center;justify-content:center}
+  .brand b{font-size:17px}
+  .sub{color:#5b6675;font-size:13px;margin:0 0 18px}
+  label{display:block;font-size:13px;color:#5b6675;margin-bottom:6px}
+  input{width:100%;padding:11px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:15px}
+  input:focus{outline:none;border-color:#2f6bff;box-shadow:0 0 0 3px rgba(47,107,255,.25)}
+  button{width:100%;margin-top:14px;padding:12px;border:0;border-radius:8px;background:#2f6bff;color:#fff;
+    font-size:15px;font-weight:600;cursor:pointer}
+  button:hover{background:#1d4ed8}
+  button:disabled{opacity:.6;cursor:not-allowed}
+  .err{color:#dc2626;font-size:13px;margin-top:10px;min-height:18px}
+</style></head>
+<body>
+<div class="box">
+  <div class="brand">
+    <span class="logo"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></span>
+    <b>BMD 创意工具箱</b>
+  </div>
+  <p class="sub">请输入管理员提供的访问口令后进入。</p>
+  <form id="f">
+    <label for="pw">访问口令</label>
+    <input id="pw" type="password" autocomplete="current-password" placeholder="输入访问口令" required autofocus>
+    <button id="b" type="submit">进入</button>
+    <div class="err" id="err"></div>
+  </form>
+</div>
+<script>
+document.getElementById('f').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const b = document.getElementById('b'), err = document.getElementById('err');
+  b.disabled = true; err.textContent = '';
+  try {
+    const fd = new FormData(); fd.append('password', document.getElementById('pw').value);
+    const r = await fetch('/xwf/login', {method: 'POST', body: fd});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { err.textContent = j.error || '口令不正确'; b.disabled = false; return; }
+    location.reload();
+  } catch (ex) { err.textContent = '请求失败：' + ex.message; b.disabled = false; }
+});
+</script>
+</body></html>"""
+
+
 @app.get("/", response_class=HTMLResponse)
-async def index():
-    resp = HTMLResponse(html_path().read_text(encoding="utf-8"))
+async def index(request: Request):
+    # 设了口令且未通过校验：只返回登录页，应用本身不下发
+    if ACCESS_PASSWORD and not _is_authed(request):
+        resp = HTMLResponse(LOGIN_HTML)
+    else:
+        resp = HTMLResponse(html_path().read_text(encoding="utf-8"))
     resp.headers["Cache-Control"] = "no-store, no-cache, max-age=0, must-revalidate"
     return resp
 
 
 @app.get("/xwf/config")
-async def get_cfg():
+async def get_cfg(request: Request):
     return {
         "access_protected": bool(ACCESS_PASSWORD),
+        "authed": _is_authed(request),
         "base": "",  # 网页版 API 与页面同源，前端无需填地址
     }
 

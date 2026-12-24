@@ -263,6 +263,7 @@
       <button class="ghost" onclick="testConn()">连接测试</button>
     </div>
     <div class="status" id="cfg-status"><span class="dot" style="background:#9ca3af"></span>未保存 / 未连接</div>
+    <div class="status" id="auth-status" style="display:none"></div>
   </div>
 
   <div class="tabs">
@@ -574,6 +575,10 @@ function fmtErr(e){
   if(e && e.name==="AbortError") return "请求超时：处理时间过长已自动取消。可稍后重试，或改用更小的文件/更短的内容。";
   let msg=(e&&e.message)?e.message:String(e);
   msg=msg.replace(/^错误:\s*/,"");
+  // 浏览器直连时，网络不通/跨域被拦会在 fetch 阶段直接抛 TypeError: Failed to fetch（没有 HTTP 状态）
+  if(/failed to fetch|networkerror|load failed/i.test(msg)){
+    return "连不上公司平台（"+msg+"）。请确认是在 bmd-tool.onrender.com 上打开（本地预览页不允许跨域请求），且当前网络能访问 ai-platform.xwfintech.com。";
+  }
   try{
     const j=JSON.parse(msg);
     const m=(j.error&&j.error.message)||j.error||j.message||JSON.stringify(j);
@@ -594,6 +599,23 @@ function loadCfg(){
   $("key").value = localStorage.getItem("xwf_key") || "";
   renderSizes("img-sizes");
   updRatio("img-size","img-ratio");
+  loadAuthStatus();
+}
+// 查询服务端口令状态：把「访问口令」结果展示出来，并提示是否已通过
+async function loadAuthStatus(){
+  const el=$("auth-status"); if(!el) return;
+  try{
+    const r=await fetch("/xwf/config",{cache:"no-store"});
+    if(!r.ok) { el.style.display="none"; return; }
+    const j=await r.json();
+    if(!j.access_protected){ el.style.display="none"; return; }
+    el.style.display="block";
+    if(j.authed){
+      el.innerHTML=`<span class="dot" style="background:var(--ok)"></span>访问口令：已通过（本机已登录）`;
+    }else{
+      el.innerHTML=`<span class="dot" style="background:var(--warn)"></span>访问口令：未通过 —— 请刷新页面，在登录页输入管理员提供的口令`;
+    }
+  }catch(_){ el.style.display="none"; }
 }
 function saveCfg(){
   localStorage.setItem("xwf_key", $("key").value.trim());
@@ -614,8 +636,8 @@ async function testConn(){
     if(!r.ok){ setStatus(false, "连接失败：HTTP "+r.status); return; }
     setStatus(true, "已连接 · 浏览器直连平台，API 密钥验证通过");
   }catch(e){
-    const msg = (e && e.message) ? e.message : String(e);
-    setStatus(false, "连接失败（"+msg+"）——请检查网络后重试");
+    setStatus(false, "连接失败：无法访问公司平台（"+(e&&e.message||e)+"）。"
+      + "请确认：① 你是在 bmd-tool.onrender.com 上打开（不是本地预览页）；② 网络能访问 ai-platform.xwfintech.com；③ 浏览器插件/防火墙未拦截跨域请求。");
   }
 }
 
