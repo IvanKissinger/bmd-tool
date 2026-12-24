@@ -50,7 +50,7 @@ async def access_gate(request: Request, call_next):
     if ACCESS_PASSWORD:
         path = request.url.path
         # 首页与配置探测保持开放，便于前端知道"需要口令"并提示用户输入
-        if path not in ("/", "/xwf/config", "/health"):
+        if path not in ("/", "/xwf/config", "/health", "/diag"):
             if request.headers.get("X-Access-Password", "") != ACCESS_PASSWORD:
                 return JSONResponse(
                     status_code=401,
@@ -134,6 +134,25 @@ async def read_upload(f: UploadFile):
 async def health():
     """供容器/平台探活，无需口令。"""
     return {"status": "ok", "max_upload_mb": MAX_UPLOAD_BYTES // (1024 * 1024)}
+
+
+@app.get("/diag")
+async def diag():
+    """连通性诊断：从运行本服务的机器看能否连到公司平台。不返回任何密钥。"""
+    import socket, time
+    info = {"platform": BASE}
+    t0 = time.time()
+    try:
+        info["dns"] = socket.gethostbyname("ai-platform.xwfintech.com")
+    except Exception as e:
+        info["dns_error"] = f"{type(e).__name__}: {e}"[:200]
+    try:
+        r = await client.get(f"{BASE}/models", timeout=8.0)
+        info["http_status"] = r.status_code
+    except Exception as e:
+        info["error"] = f"{type(e).__name__}: {e}"[:300]
+    info["elapsed_s"] = round(time.time() - t0, 2)
+    return info
 
 
 @app.get("/", response_class=HTMLResponse)

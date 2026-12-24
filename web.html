@@ -587,7 +587,10 @@ function fmtErr(e){
     if(/connection refused|bad_response_status_code/i.test(m)) return "模型节点暂不可用（平台侧连接失败），请稍后重试。";
     if(/unsupported file format|format not recognised/i.test(m)) return "该音频格式不被支持（如 m4a）。请先将音频转换为 wav / mp3 后重试。";
     if(/400|Bad Request/i.test(m)) return "请求被拒绝：可能是文件格式或大小不支持。建议用 wav/常见格式、适当减小文件。";
-    if(/502|代理请求失败/i.test(m)) return "代理连接平台失败，请检查网络后重试。";
+    if(/502|代理请求失败/i.test(m)){
+      const detail=String(m).replace(/^.*?代理请求失败[：:]\s*/,"").trim();
+      return "代理连接平台失败，请检查网络后重试。" + (detail && detail!==m ? "（原因：" + detail.slice(0,160) + "）" : "");
+    }
     return String(m).slice(0,220);
   }catch(_){ return msg.slice(0,220); }
 }
