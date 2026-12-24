@@ -161,7 +161,7 @@ async def diag():
         r = await client.get(f"{BASE}/models", timeout=8.0)
         info["http_status"] = r.status_code
         info["content_type"] = r.headers.get("content-type", "")[:60]
-        info["body_snippet"] = r.text[:800].replace("\n", " ")
+        info["body_snippet"] = r.text[:2600].replace("\n", " ")
         info["waf"] = ("WAF" in r.text or "拦截" in r.text or "server" in r.headers.get("server", "").lower())
         info["headers"] = {k: v[:120] for k, v in r.headers.items() if k.lower() in ("server", "via", "x-cache", "cf-ray", "location", "set-cookie")}
         info["body_len"] = len(r.text)
