@@ -25,9 +25,10 @@ function makeDom() {
   const dom = makeDom();
   const w = dom.window, d = w.document;
 
-  console.log('== 不再有直连开关与口令 ==');
+  console.log('== 不再有直连开关；口令输入框在连接配置内与密钥并排 ==');
   ok(!d.getElementById('direct-mode'), '已移除「浏览器直连」复选框');
-  ok(!d.getElementById('pw'), '已移除访问口令输入框');
+  ok(!!d.getElementById('pw') && d.getElementById('pw-field').parentElement.classList.contains('cfg'), '访问口令输入框在连接配置卡片内');
+  ok(d.getElementById('pw-field').nextElementSibling.classList.contains('cfg-acts'), '口令与 API 密钥并排（同一行）');
   ok(typeof w.onDirectToggle === 'undefined', '已移除 onDirectToggle');
   ok(typeof w.directMode === 'undefined', '已移除 directMode 状态');
 

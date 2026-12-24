@@ -49,8 +49,11 @@
     display:flex;align-items:center;justify-content:center;flex-shrink:0}
   .card-h .sub{margin-left:auto;font-size:11.5px;font-weight:400;color:var(--muted)}
   /* 配置区 */
-  .cfg{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:end}
+  .cfg{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end}
   .cfg label{font-size:12px;color:var(--muted);display:block;margin-bottom:4px}
+  .cfg-acts{display:flex;gap:8px;align-items:end}
+  .cfg-acts button{flex:1}
+  #pw-field{display:none}
   .cfg input{width:100%;padding:8px 10px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);font-size:13px;
     transition:border-color var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out)}
   .cfg button{padding:9px 18px;border:0;border-radius:var(--radius-sm);background:var(--primary);color:#fff;font-size:13px;
@@ -256,11 +259,17 @@
     <div class="card-h"><span class="ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7h-3a2 2 0 0 1-2-2V2"/><path d="M9 18a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l4 4v10a2 2 0 0 1-2 2Z"/><path d="M12 12h.01"/></svg></span>连接配置<span class="sub">你的浏览器直连公司平台 · 密钥只留在本机</span></div>
     <div class="cfg">
       <div>
-        <label>API 密钥（sk-...，仅存本机浏览器）</label>
+        <label for="key">API 密钥（sk-...，仅存本机浏览器）</label>
         <input id="key" type="password" placeholder="粘贴你的 sk- 密钥">
       </div>
-      <button onclick="saveCfg()">保存</button>
-      <button class="ghost" onclick="testConn()">连接测试</button>
+      <div id="pw-field">
+        <label for="pw">访问口令（管理员提供）</label>
+        <input id="pw" type="password" autocomplete="current-password" placeholder="输入访问口令">
+      </div>
+      <div class="cfg-acts">
+        <button onclick="saveCfg()">保存</button>
+        <button class="ghost" onclick="testConn()">连接测试</button>
+      </div>
     </div>
     <div class="status" id="cfg-status"><span class="dot" style="background:#9ca3af"></span>未保存 / 未连接</div>
     <div class="status" id="auth-status" style="display:none"></div>
@@ -601,24 +610,82 @@ function loadCfg(){
   updRatio("img-size","img-ratio");
   loadAuthStatus();
 }
-// 查询服务端口令状态：把「访问口令」结果展示出来，并提示是否已通过
-async function loadAuthStatus(){
+// 访问口令：不再整页拦截。口令输入框和 API 密钥并排在「连接配置」里，
+// 首次真正要调用时校验一次，通过后由 HttpOnly cookie 记住 30 天。
+let authState = {protected:false, authed:true};
+function authMsg(ok, text){
   const el=$("auth-status"); if(!el) return;
+  el.style.display="block";
+  el.innerHTML=`<span class="dot" style="background:${ok?"var(--ok)":"var(--err)"}"></span>${text}`;
+}
+function renderAuth(){
+  const field=$("pw-field"), el=$("auth-status"), pw=$("pw");
+  if(!authState.protected){
+    if(field) field.style.display="none";
+    if(el) el.style.display="none";
+    return;
+  }
+  if(field) field.style.display="";
+  if(el) el.style.display="block";
+  if(authState.authed){
+    if(pw){ pw.value=""; pw.placeholder="已通过（30 天内免输）"; }
+    el.innerHTML=`<span class="dot" style="background:var(--ok)"></span>访问口令：已通过 · 本机 30 天内免输 <a href="javascript:void(0)" onclick="lockOut()" style="color:var(--primary);margin-left:6px">退出登录</a>`;
+  }else{
+    if(pw) pw.placeholder="输入访问口令";
+    el.innerHTML=`<span class="dot" style="background:var(--warn)"></span>访问口令：未通过 —— 在上方「连接配置」里和 API 密钥并排填入即可`;
+  }
+}
+async function loadAuthStatus(){
   try{
     const r=await fetch("/xwf/config",{cache:"no-store"});
-    if(!r.ok) { el.style.display="none"; return; }
+    if(!r.ok) return;
     const j=await r.json();
-    if(!j.access_protected){ el.style.display="none"; return; }
-    el.style.display="block";
-    if(j.authed){
-      el.innerHTML=`<span class="dot" style="background:var(--ok)"></span>访问口令：已通过（本机已登录）`;
-    }else{
-      el.innerHTML=`<span class="dot" style="background:var(--warn)"></span>访问口令：未通过 —— 请刷新页面，在登录页输入管理员提供的口令`;
+    authState.protected=!!j.access_protected;
+    authState.authed=!authState.protected || !!j.authed;
+    renderAuth();
+  }catch(_){ /* 本地预览无后端：不显示口令栏，页面照常可用 */ }
+}
+async function unlock(){
+  const pw=$("pw"), v=(pw&&pw.value||"").trim();
+  if(!v){
+    authMsg(false, "访问口令未填写——请在「连接配置」里输入管理员提供的口令");
+    if(pw) pw.focus();
+    return false;
+  }
+  try{
+    const fd=new FormData(); fd.append("password", v);
+    const r=await fetch("/xwf/login",{method:"POST",body:fd});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok){
+      const m=String(j.error||"访问口令不正确，请核对后重试。");
+      authMsg(false, /口令/.test(m) ? m : "访问口令："+m);
+      return false;
     }
-  }catch(_){ el.style.display="none"; }
+    authState.authed=true;
+    renderAuth();
+    return true;
+  }catch(e){
+    authMsg(false, "访问口令校验失败："+((e&&e.message)||e));
+    return false;
+  }
+}
+async function ensureAuthed(targetId){
+  if(!authState.protected || authState.authed) return true;
+  const ok=await unlock();
+  if(!ok && targetId) show(targetId, ($("auth-status").textContent||"访问口令未通过，请先在上方「连接配置」填入正确口令。").trim());
+  return ok;
+}
+async function lockOut(){
+  try{ await fetch("/xwf/logout",{method:"POST"}); }catch(_){}
+  authState.authed=false;
+  renderAuth();
 }
 function saveCfg(){
   localStorage.setItem("xwf_key", $("key").value.trim());
+  if(authState.protected && !authState.authed){
+    unlock().then(ok=>{ if(ok) setStatus(true, "已保存（密钥仅存本机浏览器）"); });
+    return;
+  }
   setStatus(true, "已保存（密钥仅存本机浏览器）");
 }
 function setStatus(ok,msg){
@@ -629,6 +696,10 @@ async function testConn(){
   const key=($("key").value||"").trim();
   if(!key){ setStatus(false, "未填写 API 密钥——请先填入你的 sk- 密钥再测试"); return; }
   if(/[^\x21-\x7e]/.test(key)){ setStatus(false, "API 密钥含非英文字符（中文/全角符号/空格），请重新复制纯英文数字的 sk- 密钥"); return; }
+  if(!(await ensureAuthed())){
+    setStatus(false, "访问口令未通过——请在上方「连接配置」填入正确口令后重试");
+    return;
+  }
   try{
     const r=await fetch(PLATFORM_DIRECT+"/models",{cache:"no-store",headers:{"Authorization":"Bearer "+key}});
     if(r.status===401){ setStatus(false, "API 密钥无效或已过期——请重新从公司平台复制 sk- 密钥"); return; }
@@ -879,6 +950,8 @@ window.lbSaveAsset=lbSaveAsset; window.handlePaste=handlePaste;
 window.applyNames=applyNames; window.updName=updName;
 window.setWbMode=setWbMode; window.sendToEdit=sendToEdit; window.genImage=genImage;
 window.callDirect=callDirect; window.call=call; window.testConn=testConn;
+window.loadAuthStatus=loadAuthStatus; window.unlock=unlock; window.lockOut=lockOut; window.ensureAuthed=ensureAuthed;
+Object.defineProperty(window,"authState",{get:function(){return authState;}});
 Object.defineProperty(window,"wbMode",{get:function(){return wbMode;}});
 Object.defineProperty(window,"imgFiles",{get:function(){return imgFiles;}});
 Object.defineProperty(window,"imgNames",{get:function(){return imgNames;}});
@@ -896,6 +969,7 @@ async function genImage(){
       : "请先填写提示词，再点「生成图片」。");
     return;
   }
+  if(!(await ensureAuthed("img-out"))) return;
   const btn=$("img-btn"); btn.disabled=true;
   const f=new FormData();
   f.append("prompt",$("img-prompt").value);
@@ -952,6 +1026,7 @@ async function asr(){
   if(!file){show("asr-out","请先选音频");return;}
   const blocked=asrFormatBlocked(file);
   if(blocked){ show("asr-out","错误: "+blocked); return; }
+  if(!(await ensureAuthed("asr-out"))) return;
   const btn=$("asr-btn"); btn.disabled=true;
   const f=new FormData(); f.append("file",file); f.append("model",ASR_MODEL);
   const hw=$("asr-hotwords").value.trim(); if(hw) f.append("prompt",hw);
@@ -967,6 +1042,7 @@ async function asr(){
 
 // ---- 语音合成 ----
 async function tts(){
+  if(!(await ensureAuthed("tts-out"))) return;
   const btn=$("tts-btn"); btn.disabled=true;
   const f=new FormData(); f.append("input",$("tts-input").value); f.append("model",$("tts-model").value);
   const voice=$("tts-voice").value.trim(); if(voice) f.append("voice",voice);
@@ -990,6 +1066,11 @@ document.querySelectorAll(".tab").forEach((t,i)=>{
   };
 });
 
+document.addEventListener("keydown",e=>{
+  if(e.key!=="Enter") return;
+  const t=e.target;
+  if(t && (t.id==="key" || t.id==="pw")){ e.preventDefault(); saveCfg(); }
+});
 loadCfg();
 loadAssets();
 setWbMode("gen");

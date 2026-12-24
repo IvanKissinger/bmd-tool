@@ -52,7 +52,7 @@ def html_path():
 #   2) 登录后下发的 HttpOnly cookie（页面输入口令，点「进入」后持久有效）
 # 首页、静态配置、健康检查、登录接口保持开放，便于前端引导用户输入口令。
 COOKIE_NAME = "bmd_session"
-_OPEN_PATHS = ("/", "/health", "/diag", "/xwf/config", "/xwf/login")
+_OPEN_PATHS = ("/", "/health", "/diag", "/xwf/config", "/xwf/login", "/xwf/logout")
 
 
 def _session_token() -> str:
@@ -79,7 +79,7 @@ async def access_gate(request: Request, call_next):
         if path not in _OPEN_PATHS and not _is_authed(request):
             return JSONResponse(
                 status_code=401,
-                content={"error": "需要访问口令：请在页面顶部填入管理员提供的口令，点「进入」后再使用。"},
+                content={"error": "需要访问口令：请在页面顶部「连接配置」里填入管理员提供的口令（和 API 密钥并排的那一栏）后再使用。"},
             )
     return await call_next(request)
 
@@ -219,68 +219,13 @@ async def diag():
     return info
 
 
-LOGIN_HTML = """<!DOCTYPE html>
-<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>BMD 创意工具箱 · 访问口令</title>
-<style>
-  *{box-sizing:border-box}
-  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
-    font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
-    background:radial-gradient(1200px 480px at 50% -160px,#dce7ff 0%,#f4f6fb 62%);color:#16202e}
-  .box{width:100%;max-width:380px;background:#fff;border:1px solid #e3e8f0;border-radius:14px;
-    box-shadow:0 10px 30px rgba(16,24,40,.1);padding:28px 26px;margin:16px}
-  .brand{display:flex;align-items:center;gap:10px;margin-bottom:6px}
-  .brand .logo{width:34px;height:34px;border-radius:10px;background:#eef2ff;color:#2f6bff;
-    display:flex;align-items:center;justify-content:center}
-  .brand b{font-size:17px}
-  .sub{color:#5b6675;font-size:13px;margin:0 0 18px}
-  label{display:block;font-size:13px;color:#5b6675;margin-bottom:6px}
-  input{width:100%;padding:11px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:15px}
-  input:focus{outline:none;border-color:#2f6bff;box-shadow:0 0 0 3px rgba(47,107,255,.25)}
-  button{width:100%;margin-top:14px;padding:12px;border:0;border-radius:8px;background:#2f6bff;color:#fff;
-    font-size:15px;font-weight:600;cursor:pointer}
-  button:hover{background:#1d4ed8}
-  button:disabled{opacity:.6;cursor:not-allowed}
-  .err{color:#dc2626;font-size:13px;margin-top:10px;min-height:18px}
-</style></head>
-<body>
-<div class="box">
-  <div class="brand">
-    <span class="logo"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></span>
-    <b>BMD 创意工具箱</b>
-  </div>
-  <p class="sub">请输入管理员提供的访问口令后进入。</p>
-  <form id="f">
-    <label for="pw">访问口令</label>
-    <input id="pw" type="password" autocomplete="current-password" placeholder="输入访问口令" required autofocus>
-    <button id="b" type="submit">进入</button>
-    <div class="err" id="err"></div>
-  </form>
-</div>
-<script>
-document.getElementById('f').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const b = document.getElementById('b'), err = document.getElementById('err');
-  b.disabled = true; err.textContent = '';
-  try {
-    const fd = new FormData(); fd.append('password', document.getElementById('pw').value);
-    const r = await fetch('/xwf/login', {method: 'POST', body: fd});
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) { err.textContent = j.error || '口令不正确'; b.disabled = false; return; }
-    location.reload();
-  } catch (ex) { err.textContent = '请求失败：' + ex.message; b.disabled = false; }
-});
-</script>
-</body></html>"""
 
 
 @app.get("/", response_class=HTMLResponse)
-async def index(request: Request):
-    # 设了口令且未通过校验：只返回登录页，应用本身不下发
-    if ACCESS_PASSWORD and not _is_authed(request):
-        resp = HTMLResponse(LOGIN_HTML)
-    else:
-        resp = HTMLResponse(html_path().read_text(encoding="utf-8"))
+async def index():
+    # 页面本身不再设登录墙：访问口令和 API 密钥在「连接配置」里并排填写，填好就能开始。
+    # 后端接口仍由 access_gate 守门（cookie / X-Access-Password 二选一）。
+    resp = HTMLResponse(html_path().read_text(encoding="utf-8"))
     resp.headers["Cache-Control"] = "no-store, no-cache, max-age=0, must-revalidate"
     return resp
 
