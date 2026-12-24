@@ -160,6 +160,9 @@ async def diag():
     try:
         r = await client.get(f"{BASE}/models", timeout=8.0)
         info["http_status"] = r.status_code
+        info["content_type"] = r.headers.get("content-type", "")[:60]
+        info["body_snippet"] = r.text[:200].replace("\n", " ")
+        info["waf"] = ("WAF" in r.text or "拦截" in r.text or "server" in r.headers.get("server", "").lower())
     except Exception as e:
         info["error"] = f"{type(e).__name__}: {e}"[:300]
     info["elapsed_s"] = round(time.time() - t0, 2)
@@ -179,6 +182,27 @@ async def get_cfg():
         "access_protected": bool(ACCESS_PASSWORD),
         "base": "",  # 网页版 API 与页面同源，前端无需填地址
     }
+
+
+@app.post("/xwf/verify")
+async def verify(request: Request, api_key: str = Form("")):
+    """连接测试：真实验证访问口令（网关已校验）与 API 密钥是否可用。"""
+    key = resolve_key(request, api_key)
+    if not key:
+        return no_key_response()
+    if not key_is_ascii(key):
+        return bad_key_response()
+    try:
+        r = await client.get(f"{BASE}/models", headers={"Authorization": f"Bearer {key}"}, timeout=15.0)
+    except Exception as e:
+        return JSONResponse(status_code=502, content={"error": f"代理请求失败：{e}"})
+    if r.status_code == 200:
+        return {"ok": True}
+    if r.status_code == 401:
+        return JSONResponse(status_code=401, content={"error": "API 密钥无效或已过期，请重新复制 sk- 密钥"})
+    if r.status_code == 403 or "WAF" in r.text or "拦截" in r.text:
+        return JSONResponse(status_code=502, content={"error": "平台拒绝了本服务器的请求（可能被 WAF 拦截），请稍后重试或联系管理员"})
+    return JSONResponse(status_code=502, content={"error": upstream_msg(r)})
 
 
 async def _one_gen(key, model, prompt, size, extra, imgs, n=1):

@@ -614,15 +614,22 @@ function setStatus(ok,msg){
   $("cfg-status").innerHTML = `<span class="dot" style="background:${c}"></span>${msg}`;
 }
 async function testConn(){
+  const pw=($("pw").value||"").trim();
+  const key=($("key").value||"").trim();
+  if(!key){ setStatus(false, "未填写 API 密钥——请先填入你的 sk- 密钥再测试"); return; }
+  if(/[^\x21-\x7e]/.test(key)){ setStatus(false, "API 密钥含非英文字符（中文/全角符号/空格），请重新复制纯英文数字的 sk- 密钥"); return; }
   try{
-    const r = await fetch("/xwf/config", {cache:"no-store", headers: pwHeader()});
-    if(!r.ok) throw new Error("HTTP "+r.status);
-    const j = await r.json();
-    if(j.access_protected && !($("pw").value||"").trim()){
-      setStatus(false, "已连接，但需要访问口令——请在上方「访问口令」填入管理员提供的口令后点【保存】");
-    }else{
-      setStatus(true, j.access_protected ? "已连接 · 访问口令已生效" : "已连接（服务正常）");
+    const form=new FormData(); form.append("api_key", key);
+    const r = await fetch("/xwf/verify", {method:"POST", body:form, cache:"no-store", headers: pwHeader()});
+    const j = await r.json().catch(()=>({}));
+    if(r.status===401){
+      const m=(j.error||"");
+      if(/口令/.test(m)) setStatus(false, "访问口令不正确——请核对管理员提供的口令后点【保存】再测");
+      else setStatus(false, "API 密钥无效或已过期——请重新从公司平台复制 sk- 密钥");
+      return;
     }
+    if(!r.ok){ setStatus(false, "连接失败："+(j.error||("HTTP "+r.status))); return; }
+    setStatus(true, "已连接 · 访问口令与 API 密钥均已验证通过");
   }catch(e){
     const msg = (e && e.message) ? e.message : String(e);
     setStatus(false, "连接失败（"+msg+"）——请确认网址是否正确、服务是否在运行");
