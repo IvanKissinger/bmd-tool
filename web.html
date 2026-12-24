@@ -83,6 +83,17 @@
   }
   .panel{display:none}
   .panel.active{display:block}
+  /* 工作台步骤切换 */
+  .wb-steps{display:flex;gap:10px;margin:4px 0 16px}
+  .wb-step{flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;
+    padding:11px 14px;border:1px solid var(--border);border-radius:var(--radius-sm);background:#fff;cursor:pointer;
+    transition:border-color var(--dur-fast) var(--ease-out),background var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out)}
+  .wb-step:hover{border-color:#93b4ff;background:#f8faff}
+  .wb-step .wb-step-t{font-size:14px;font-weight:700;color:var(--text)}
+  .wb-step small{font-size:11.5px;color:var(--muted);line-height:1.4}
+  .wb-step.active{border-color:var(--primary);background:var(--primary-soft);box-shadow:0 0 0 1px var(--primary) inset}
+  .wb-step.active .wb-step-t{color:var(--primary-d)}
+  @media (max-width:560px){ .wb-steps{flex-direction:column} }
   /* 表单 */
   label.f{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
   label.f:first-child{margin-top:0}
@@ -264,21 +275,36 @@
     <div class="tab"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px;margin-right:6px"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9 9 0 0 1 0 14"/></svg>语音合成</div>
   </div>
 
-  <!-- 图像（文生图 / 参考图 / 多图合成） -->
+  <!-- 图像工作台（文生图 / 参考图编辑 双模式） -->
   <div class="panel active">
     <div class="card">
-      <div class="card-h"><span class="ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.2 5.1L20 10l-5.8 1.9L12 17l-2.2-5.1L4 10l5.8-1.9L12 3Z"/><path d="M19 17l.9 2.1L22 20l-2.1.9L19 23l-.9-2.1L16 20l2.1-.9L19 17Z"/></svg></span>图像创作<span class="sub" id="img-mode-tag">文生图模式</span></div>
-      <label class="f">提示词</label>
-      <textarea id="img-prompt">一只戴帽子的猫，水彩风格</textarea>
-      <label class="f">上传参考图（可选，最多 10 张）：不传 = 文生图；1 张 = 参考图编辑；多张 = 多图合成。</label>
-      <div id="paste-zone" onclick="document.getElementById('img-file').click()" title="点击选择图片，或直接 Ctrl+V 粘贴">
-        <div class="pz-main">点击此处选择图片，或直接 Ctrl+V 粘贴截图</div>
-        <div style="font-size:12px;margin-top:4px">支持多选 · 可在下方预览区删除 · 最多 10 张</div>
-        <div id="paste-preview"><span class="pz-empty">暂无粘贴的图片</span></div>
+      <div class="card-h"><span class="ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.2 5.1L20 10l-5.8 1.9L12 17l-2.2-5.1L4 10l5.8-1.9L12 3Z"/><path d="M19 17l.9 2.1L22 20l-2.1.9L19 23l-.9-2.1L16 20l2.1-.9L19 17Z"/></svg></span>图像工作台<span class="sub" id="img-mode-tag">文生图模式</span></div>
+
+      <div class="wb-steps" id="wb" role="tablist" aria-label="图像工作台模式">
+        <button type="button" class="wb-step active" id="wb-step-gen" role="tab" onclick="setWbMode('gen')">
+          <span class="wb-step-t">① 文生图</span><small>用文字描述从头生成图片</small>
+        </button>
+        <button type="button" class="wb-step" id="wb-step-edit" role="tab" onclick="setWbMode('edit')">
+          <span class="wb-step-t">② 参考图编辑</span><small>上传/粘贴参考图改图，或继续编辑上方成品</small>
+        </button>
       </div>
-      <input type="file" id="img-file" accept="image/*" multiple onchange="onImgPick()" style="display:none">
-      <div class="prev" id="img-prev"></div>
-      <div class="count" id="img-count"></div>
+
+      <label class="f" id="wb-prompt-label">提示词</label>
+      <textarea id="img-prompt">一只戴帽子的猫，水彩风格</textarea>
+
+      <div id="wb-ref" style="display:none">
+        <label class="f">参考图（最多 10 张）：1 张 = 参考图编辑；多张 = 多图合成。可直接 Ctrl+V 粘贴截图。</label>
+        <div id="paste-zone" onclick="document.getElementById('img-file').click()" title="点击选择图片，或直接 Ctrl+V 粘贴">
+          <div class="pz-main">点击此处选择图片，或直接 Ctrl+V 粘贴截图</div>
+          <div style="font-size:12px;margin-top:4px">支持多选 · 可在下方预览区删除 · 最多 10 张</div>
+          <div id="paste-preview"><span class="pz-empty">暂无粘贴的图片</span></div>
+        </div>
+        <input type="file" id="img-file" accept="image/*" multiple onchange="onImgPick()" style="display:none">
+        <div class="prev" id="img-prev"></div>
+        <div class="count" id="img-count"></div>
+        <div class="hint" id="wb-ref-hint"></div>
+      </div>
+
       <div class="grid2">
         <div>
           <label class="f">尺寸（点击选择，或自定义输入）</label>
@@ -443,8 +469,9 @@ function handlePaste(e){
   const added=addImgFiles(files, {pasted:true});
   if(added>0){
     e.preventDefault && e.preventDefault();
-    // 切回图像面板，让用户立刻看到粘贴结果
+    // 切回图像面板并进入参考图编辑模式，让用户立刻看到粘贴结果
     document.querySelectorAll(".tab")[0].click();
+    setWbMode("edit");
   }
 }
 document.addEventListener("paste", handlePaste);
@@ -476,8 +503,30 @@ function removeImg(i){ imgFiles.splice(i,1); renderPreviews(); }
 function clearImgs(){ imgFiles=[]; renderPreviews(); }
 function updMode(){
   const n=imgFiles.length;
-  $("img-mode-tag").textContent = n===0 ? "（当前模式：文生图）"
-    : n===1 ? "（当前模式：参考图编辑）" : `（当前模式：${n} 图合成）`;
+  $("img-mode-tag").textContent = wbMode==="edit"
+    ? (n===0 ? "参考图编辑模式 · 等待参考图" : n===1 ? "参考图编辑模式 · 1 张参考图" : `多图合成模式 · ${n} 张参考图`)
+    : "文生图模式";
+}
+
+// ---- 图像工作台：文生图 / 参考图编辑 两个模式 ----
+let wbMode="gen";           // "gen" 文生图 | "edit" 参考图编辑
+let wbPrompts={gen:"",edit:""};
+function setWbMode(m){
+  if(m!=="gen" && m!=="edit") return;
+  // 离开当前模式前保存该模式下的提示词，避免互相覆盖
+  const cur=$("img-prompt"); if(cur) wbPrompts[wbMode]=cur.value;
+  wbMode=m;
+  const p=$("img-prompt"); if(p) p.value=wbPrompts[m] || "";
+  const label=$("wb-prompt-label");
+  if(label) label.textContent = m==="edit" ? "编辑指令（描述要怎么改）" : "提示词";
+  const ref=$("wb-ref"); if(ref) ref.style.display = m==="edit" ? "block" : "none";
+  const btn=$("img-btn"); if(btn) btn.textContent = m==="edit" ? "开始编辑" : "生成图片";
+  const sGen=$("wb-step-gen"), sEdit=$("wb-step-edit");
+  if(sGen) sGen.classList.toggle("active", m==="gen");
+  if(sEdit) sEdit.classList.toggle("active", m==="edit");
+  if(sGen) sGen.setAttribute("aria-selected", m==="gen" ? "true" : "false");
+  if(sEdit) sEdit.setAttribute("aria-selected", m==="edit" ? "true" : "false");
+  updMode();
 }
 
 // ---- 尺寸选择器 ----
@@ -714,6 +763,7 @@ async function reuseAsset(id){
     renderPreviews();
     toggleSidebar();
     document.querySelectorAll(".tab")[0].click(); // 切回图像面板
+    setWbMode("edit"); // 进入参考图编辑模式
   }catch(e){ alert("复用资产失败："+e.message); }
 }
 
@@ -758,8 +808,9 @@ function renderImgs(outId,images,meta,ext){
   const grid = arr.map((u,i)=>`<div class="imgwrap"><img class="result" src="${u}" onclick="openLightbox(window.__imgs,${i},'${ext}')" title="点击查看大图"><br>`+
     `<input type="text" class="fname-input" id="fname-${i}" value="${imgNames[i]}" oninput="updName(${i})" title="修改后下载即使用此文件名"><br>`+
     `<a class="dl" href="${u}" download="${imgNames[i]}" data-idx="${i}">下载</a> · `+
+    `<a class="dl" href="javascript:void(0)" onclick="sendToEdit(${i})" title="把这张图送进参考图编辑继续加工">继续编辑</a> · `+
     `<a class="dl" href="javascript:void(0)" onclick="addAsset(window.__imgs[${i}],'${ext}',imgNames[${i}])">存入资产</a></div>`).join("");
-  const count = `<div class="img-count">共 ${arr.length} 张 · <span style="font-weight:400;color:var(--muted)">点击图片可全屏查看，文件名可改</span></div>`;
+  const count = `<div class="img-count">共 ${arr.length} 张 · <span style="font-weight:400;color:var(--muted)">点图放大，点「继续编辑」可直接加工成品</span></div>`;
   showOk(outId, count + `<div class="img-grid">${grid}</div>` + (meta?`<div class="meta">${meta}</div>`:""));
 }
 // 暴露到全局，便于自动化测试驱动
@@ -769,17 +820,23 @@ window.addAsset=addAsset; window.removeAsset=removeAsset; window.clearAssets=cle
 window.viewAsset=viewAsset; window.reuseAsset=reuseAsset; window.toggleSidebar=toggleSidebar;
 window.lbSaveAsset=lbSaveAsset; window.handlePaste=handlePaste;
 window.applyNames=applyNames; window.updName=updName;
+window.setWbMode=setWbMode; window.sendToEdit=sendToEdit; window.genImage=genImage;
+Object.defineProperty(window,"wbMode",{get:function(){return wbMode;}});
 Object.defineProperty(window,"imgFiles",{get:function(){return imgFiles;}});
 Object.defineProperty(window,"imgNames",{get:function(){return imgNames;}});
 
-// ---- 图像：文生图 / 参考图 / 多图合成 ----
+// ---- 图像工作台：文生图 / 参考图编辑 ----
 async function genImage(){
+  const refs = wbMode==="edit" ? imgFiles : [];
+  if(wbMode==="edit" && refs.length===0){
+    show("img-out","参考图编辑需要至少 1 张参考图：请在上方点击/粘贴参考图，或从文生图结果点「继续编辑」把成品送进来。");
+    return;
+  }
   const btn=$("img-btn"); btn.disabled=true;
   const f=new FormData();
   f.append("prompt",$("img-prompt").value);
   f.append("size",$("img-size").value.trim()||"1024x1024");
   f.append("n",$("img-n").value||"1");
-  const refs=imgFiles;
   refs.forEach(x=>f.append("image",x));
   const q=$("img-quality").value; if(q) f.append("quality",q);
   const bg=$("img-bg").value;     if(bg) f.append("background",bg);
@@ -788,7 +845,7 @@ async function genImage(){
   if(fmt) f.append("output_format",fmt);
   if(refs.length) f.append("input_fidelity", $("img-fidelity").value);
   const nVal = parseInt($("img-n").value||"1",10)||1;
-  busy("img-out", refs.length===0 ? (nVal>1?`生成中（共 ${nVal} 张）`:"生成中") : (refs.length===1?"生成中（参考图模式）":`生成中（${refs.length} 图合成）`));
+  busy("img-out", refs.length===0 ? (nVal>1?`生成中（共 ${nVal} 张）`:"生成中") : (refs.length===1?"生成中（参考图编辑）":`生成中（${refs.length} 图合成）`));
   try{
     const j=await call("/xwf/image/generate",f,false,300000);
     stopBusy();
@@ -796,6 +853,25 @@ async function genImage(){
     renderImgs("img-out",j.images,meta,fmt||"png");
   }catch(e){ stopBusy(); show("img-out","错误: "+fmtErr(e)); }
   finally{ btn.disabled=false; }
+}
+
+// 文生图成品 → 一键送入参考图编辑（同一工作台内继续加工）
+async function sendToEdit(i){
+  const arr=window.__imgs||[];
+  const u=arr[i];
+  if(!u) return;
+  if(imgFiles.length>=10){ alert("参考图已达 10 张上限，请先移除部分参考图再送入。"); return; }
+  try{
+    const blob=await fetch(u).then(r=>{ if(!r.ok) throw new Error("读取图片失败"); return r.blob(); });
+    const base=((imgNames[i]||("image_"+(i+1))).replace(/\.[^.]+$/,"")) || ("image_"+(i+1));
+    const file=new File([blob], base+".png", {type: blob.type || "image/png"});
+    addImgFiles([file], {pasted:true});
+    setWbMode("edit");
+    closeLightbox();
+    document.querySelectorAll(".tab")[0].click();
+    const hint=$("wb-ref-hint");
+    if(hint) hint.textContent="已把「"+base+"」加入参考图，修改编辑指令后点「开始编辑」即可继续加工。";
+  }catch(e){ alert("送入参考图编辑失败："+e.message); }
 }
 
 // ---- ASR ----
@@ -852,6 +928,7 @@ document.querySelectorAll(".tab").forEach((t,i)=>{
 
 loadCfg();
 loadAssets();
+setWbMode("gen");
 // 暴露给自动化测试：用 getter 保证始终指向最新的 assets 数组
 Object.defineProperty(window,"assets",{get:function(){return assets;}});
 </script>
